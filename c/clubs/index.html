@@ -24,12 +24,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link id="fontLink" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap"></noscript>
-<link rel="stylesheet" href="/css/store.css?v=7a722d8a2f">
+<link rel="stylesheet" href="/css/store.css?v=520b491491">
 <style id="themeVars">:root{--primary:#570418;--hero:#570418;--bg:#F2E9DA;--text:#23120D;--on-primary:#FFFFFF;--logo-filter:none;--font-head:"Amiri","IBM Plex Sans Arabic",system-ui,sans-serif;--font-body:"IBM Plex Sans Arabic",system-ui,-apple-system,"Segoe UI",sans-serif}html[data-mode="dark"]{--btn-bg:#F1EEE8;--btn-ink:#141414}@media (prefers-color-scheme:dark){html[data-mode="auto"]{--btn-bg:#F1EEE8;--btn-ink:#141414}}</style>
 <script>window.ATHR_BASE = "/";
 (function () { var d = document.documentElement; d.setAttribute("data-mode", "light");
 /* رابط لوحة التحكم: شاشة انتظار من أول لحظة، وملفات اللوحة تبدأ التحميل مع ملفات المتجر */
-if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); var B = window.ATHR_BASE; [["script", B + "js/vendor/supabase.js"], ["script", B + "js/admin-panel.js?v=bd665a96d2"], ["style", B + "css/admin-panel.css?v=bd665a96d2"]].forEach(function (x) { var l = document.createElement("link"); l.rel = "preload"; l.as = x[0]; l.href = x[1]; document.head.appendChild(l); }); } })();</script>
+if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); var B = window.ATHR_BASE; [["script", B + "js/vendor/supabase.js"], ["script", B + "js/admin-panel.js?v=c4d35cb13b"], ["style", B + "css/admin-panel.css?v=c4d35cb13b"]].forEach(function (x) { var l = document.createElement("link"); l.rel = "preload"; l.as = x[0]; l.href = x[1]; document.head.appendChild(l); }); } })();</script>
 </head>
 <body>
 
@@ -103,9 +103,11 @@ if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); va
                 <div class="wrap">
                     <div class="section-head">
                         <h1>أكواب الأندية <small class="muted">(14)</small></h1>
-                        <label class="sr-only" for="sortSelect">ترتيب حسب السعر</label>
+                        <label class="sr-only" for="sortSelect">ترتيب النتائج</label>
             <select class="select" id="sortSelect">
                 <option value="default" selected>الترتيب الافتراضي</option>
+                <option value="best">الأكثر مبيعاً</option>
+                <option value="new">الأحدث إضافة</option>
                 <option value="asc">السعر: الأقل أولاً</option>
                 <option value="desc">السعر: الأعلى أولاً</option>
             </select>
@@ -133,8 +135,10 @@ if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); va
             
         </div>
                 
+                
             </div>
             <div class="card-action" data-action-for="a6a19d05-bb8e-4eb6-8aca-78823ad96f7a"><button class="btn btn-primary" type="button" data-add="a6a19d05-bb8e-4eb6-8aca-78823ad96f7a">أضف للسلة</button></div>
+            
         </article><article class="card" data-card="e1d7a2ae-ad1f-4f48-9d67-837adf500c4f">
             <a class="card-img" href="/p/%D9%83%D9%88%D8%A8-%D9%8A%D9%88%D9%81%D9%86%D8%AA%D9%88%D8%B3-%D8%A3%D8%A8%D9%8A%D8%B6/" tabindex="-1" aria-hidden="true">
                 <img src="/images/t/2g9apa0duk4.webp" alt="كوب يوفنتوس (أبيض)" width="400" height="500" fetchpriority="high" decoding="async">
@@ -153,8 +157,10 @@ if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); va
             
         </div>
                 
+                
             </div>
             <div class="card-action" data-action-for="e1d7a2ae-ad1f-4f48-9d67-837adf500c4f"><button class="btn btn-primary" type="button" data-add="e1d7a2ae-ad1f-4f48-9d67-837adf500c4f">أضف للسلة</button></div>
+            
         </article><article class="card" data-card="6c74a0ca-ce04-4d21-8746-f89441141a46">
             <a class="card-img" href="/p/%D9%83%D9%88%D8%A8-%D8%A7%D9%84%D8%A7%D8%AA%D8%AD%D8%A7%D8%AF-%D8%A3%D8%A8%D9%8A%D8%B6/" tabindex="-1" aria-hidden="true">
                 <img src="/images/t/1ke69lhn2e6.webp" alt="كوب الاتحاد (أبيض)" width="400" height="500" decoding="async">
@@ -176,8 +182,10 @@ if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); va
             
         </div>
                 
+                
             </div>
             <div class="card-action" data-action-for="6c74a0ca-ce04-4d21-8746-f89441141a46"><button class="btn btn-primary" type="button" data-add="6c74a0ca-ce04-4d21-8746-f89441141a46">أضف للسلة</button></div>
+            
         </article><article class="card" data-card="4e02c8ef-b474-488b-99b2-53b22c80c686">
             <a class="card-img" href="/p/%D9%83%D9%88%D8%A8-%D8%A8%D8%B1%D8%B4%D9%84%D9%88%D9%86%D8%A9-%D9%85%D8%B9-%D8%A7%D9%84%D8%A7%D9%87%D9%84%D9%8A-%D8%A3%D8%A8%D9%8A%D8%B6/" tabindex="-1" aria-hidden="true">
                 <img src="/images/t/m7s7f1efe.webp" alt="كوب برشلونة مع الاهلي (أبيض)" width="400" height="500" decoding="async">
@@ -196,8 +204,10 @@ if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); va
             
         </div>
                 
+                
             </div>
             <div class="card-action" data-action-for="4e02c8ef-b474-488b-99b2-53b22c80c686"><button class="btn btn-primary" type="button" data-add="4e02c8ef-b474-488b-99b2-53b22c80c686">أضف للسلة</button></div>
+            
         </article><article class="card" data-card="c48cb055-ddad-4f37-995c-298b681a6a2b">
             <a class="card-img" href="/p/%D9%83%D9%88%D8%A8-%D8%A8%D8%B1%D8%B4%D9%84%D9%88%D9%86%D8%A9-%D9%85%D8%B9-%D8%A7%D9%84%D9%86%D8%B5%D8%B1-%D8%A3%D8%A8%D9%8A%D8%B6/" tabindex="-1" aria-hidden="true">
                 <img src="/images/t/1mp6q5x5kwr.webp" alt="كوب برشلونة مع النصر (أبيض)" width="400" height="500" loading="lazy" decoding="async">
@@ -216,8 +226,10 @@ if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); va
             
         </div>
                 
+                
             </div>
             <div class="card-action" data-action-for="c48cb055-ddad-4f37-995c-298b681a6a2b"><button class="btn btn-primary" type="button" data-add="c48cb055-ddad-4f37-995c-298b681a6a2b">أضف للسلة</button></div>
+            
         </article><article class="card" data-card="8e9d43ae-5f4a-42dc-9c84-1e12964255ea">
             <a class="card-img" href="/p/%D9%83%D9%88%D8%A8-%D8%A8%D8%B1%D8%B4%D9%84%D9%88%D9%86%D8%A9-%D9%85%D8%B9-%D8%A7%D9%84%D9%87%D9%84%D8%A7%D9%84-%D8%A3%D8%A8%D9%8A%D8%B6/" tabindex="-1" aria-hidden="true">
                 <img src="/images/t/78v470wyng.webp" alt="كوب برشلونة مع الهلال (أبيض)" width="400" height="500" loading="lazy" decoding="async">
@@ -236,8 +248,10 @@ if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); va
             
         </div>
                 
+                
             </div>
             <div class="card-action" data-action-for="8e9d43ae-5f4a-42dc-9c84-1e12964255ea"><button class="btn btn-primary" type="button" data-add="8e9d43ae-5f4a-42dc-9c84-1e12964255ea">أضف للسلة</button></div>
+            
         </article><article class="card" data-card="053dbc1e-4403-4ed1-954b-9e8edd69e379">
             <a class="card-img" href="/p/%D9%83%D9%88%D8%A8-%D8%A8%D8%B1%D8%B4%D9%84%D9%88%D9%86%D8%A9-%D9%85%D8%B9-%D8%A7%D9%84%D8%A7%D8%AA%D8%AD%D8%A7%D8%AF-%D8%A3%D8%A8%D9%8A%D8%B6/" tabindex="-1" aria-hidden="true">
                 <img src="/images/t/2956wjny1xe.webp" alt="كوب برشلونة مع الاتحاد (أبيض)" width="400" height="500" loading="lazy" decoding="async">
@@ -256,8 +270,10 @@ if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); va
             
         </div>
                 
+                
             </div>
             <div class="card-action" data-action-for="053dbc1e-4403-4ed1-954b-9e8edd69e379"><button class="btn btn-primary" type="button" data-add="053dbc1e-4403-4ed1-954b-9e8edd69e379">أضف للسلة</button></div>
+            
         </article><article class="card" data-card="0739d6f8-772b-4ec8-a36a-b31054a060ee">
             <a class="card-img" href="/p/%D9%83%D9%88%D8%A8-%D8%B1%D9%8A%D8%A7%D9%84-%D9%85%D8%AF%D8%B1%D9%8A%D8%AF-%D9%85%D8%B9-%D8%A7%D9%84%D9%86%D8%B5%D8%B1-%D8%A3%D8%A8%D9%8A%D8%B6/" tabindex="-1" aria-hidden="true">
                 <img src="/images/t/1pmjxlbqahh.webp" alt="كوب ريال مدريد مع النصر (أبيض)" width="400" height="500" loading="lazy" decoding="async">
@@ -276,8 +292,10 @@ if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); va
             
         </div>
                 
+                
             </div>
             <div class="card-action" data-action-for="0739d6f8-772b-4ec8-a36a-b31054a060ee"><button class="btn btn-primary" type="button" data-add="0739d6f8-772b-4ec8-a36a-b31054a060ee">أضف للسلة</button></div>
+            
         </article><article class="card" data-card="c3523120-8dcd-47f5-b16f-18d8c990f678">
             <a class="card-img" href="/p/%D9%83%D9%88%D8%A8-%D8%B1%D9%8A%D8%A7%D9%84-%D9%85%D8%AF%D8%B1%D9%8A%D8%AF-%D9%85%D8%B9-%D8%A7%D9%84%D9%87%D9%84%D8%A7%D9%84-%D8%A3%D8%A8%D9%8A%D8%B6/" tabindex="-1" aria-hidden="true">
                 <img src="/images/t/1bez93gdjbb.webp" alt="كوب ريال مدريد مع الهلال (أبيض)" width="400" height="500" loading="lazy" decoding="async">
@@ -296,8 +314,10 @@ if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); va
             
         </div>
                 
+                
             </div>
             <div class="card-action" data-action-for="c3523120-8dcd-47f5-b16f-18d8c990f678"><button class="btn btn-primary" type="button" data-add="c3523120-8dcd-47f5-b16f-18d8c990f678">أضف للسلة</button></div>
+            
         </article><article class="card" data-card="a2fa8cb1-62c7-44eb-8d23-cfb6103618c3">
             <a class="card-img" href="/p/%D9%83%D9%88%D8%A8-%D8%B1%D9%8A%D8%A7%D9%84-%D9%85%D8%AF%D8%B1%D9%8A%D8%AF-%D9%85%D8%B9-%D8%A7%D9%84%D8%A7%D8%AA%D8%AD%D8%A7%D8%AF-%D8%A3%D8%A8%D9%8A%D8%B6/" tabindex="-1" aria-hidden="true">
                 <img src="/images/t/1n63dkzjs2o.webp" alt="كوب ريال مدريد مع الاتحاد (أبيض)" width="400" height="500" loading="lazy" decoding="async">
@@ -316,8 +336,10 @@ if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); va
             
         </div>
                 
+                
             </div>
             <div class="card-action" data-action-for="a2fa8cb1-62c7-44eb-8d23-cfb6103618c3"><button class="btn btn-primary" type="button" data-add="a2fa8cb1-62c7-44eb-8d23-cfb6103618c3">أضف للسلة</button></div>
+            
         </article><article class="card" data-card="5ce8f28a-a23f-40ba-aabe-28005c12117e">
             <a class="card-img" href="/p/%D9%83%D9%88%D8%A8-%D8%A7%D9%84%D9%86%D8%B5%D8%B1-%D8%A3%D8%A8%D9%8A%D8%B6/" tabindex="-1" aria-hidden="true">
                 <img src="/images/t/1vvdkxcqgp.webp" alt="كوب النصر (أبيض)" width="400" height="500" loading="lazy" decoding="async">
@@ -336,8 +358,10 @@ if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); va
             
         </div>
                 
+                
             </div>
             <div class="card-action" data-action-for="5ce8f28a-a23f-40ba-aabe-28005c12117e"><button class="btn btn-primary" type="button" data-add="5ce8f28a-a23f-40ba-aabe-28005c12117e">أضف للسلة</button></div>
+            
         </article><article class="card" data-card="84ae13c2-d2fd-4eb8-ba86-7254b5384099">
             <a class="card-img" href="/p/%D9%83%D9%88%D8%A8-%D8%A8%D8%A7%D9%8A%D8%B1%D9%86-%D9%85%D9%8A%D9%88%D9%86%D8%AE-%D8%A3%D8%A8%D9%8A%D8%B6/" tabindex="-1" aria-hidden="true">
                 <img src="/images/t/1ztp8pjrwin.webp" alt="كوب بايرن ميونخ (أبيض)" width="400" height="500" loading="lazy" decoding="async">
@@ -356,8 +380,10 @@ if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); va
             
         </div>
                 
+                
             </div>
             <div class="card-action" data-action-for="84ae13c2-d2fd-4eb8-ba86-7254b5384099"><button class="btn btn-primary" type="button" data-add="84ae13c2-d2fd-4eb8-ba86-7254b5384099">أضف للسلة</button></div>
+            
         </article></div><div class="more-wrap"><button class="btn btn-ghost more-btn" type="button" data-more>عرض المزيد <small>(2)</small></button></div></div>
                 </div>
             </section>
@@ -396,10 +422,10 @@ if (/^#(admin|orders)$/.test(location.hash)) { d.classList.add("owner-boot"); va
 
 <script src="/js/supabase-config.js?v=664e09d5fb" defer></script>
 <script src="/js/defaults.js?v=4849d068bb" defer></script>
-<script src="/js/views.js?v=6954eb8563" defer></script>
+<script src="/js/views.js?v=a110ffa674" defer></script>
 <script src="/js/thumbs.js?v=d8ce97b0f3" defer></script>
 <script src="/js/rates.js?v=e92acd3aa9" defer></script>
 <script src="/js/catalog.js?v=ea1f787f58" defer></script>
-<script src="/js/store.js?v=bd665a96d2" defer></script>
+<script src="/js/store.js?v=c4d35cb13b" defer></script>
 </body>
 </html>
