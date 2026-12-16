@@ -25,7 +25,7 @@
         busy: false,
         orders: [],
         ordersLoaded: false,
-        filter: { q: "", status: "all", pay: "all" },
+        filter: { q: "", status: "all", pay: "all", from: "", to: "" },
         book: "orders",
         reviews: [],
         reviewsLoaded: false,
@@ -477,6 +477,11 @@
             <button class="adm-orders-tile alt wa-tile" type="button" data-a="wa-open">
                 <span class="aot-ico" aria-hidden="true">🤖</span>
                 <span class="aot-txt"><b>وكيل واتساب</b><small id="homeWa">يرد على زبائنك 24 ساعة ويسجّل طلباتهم</small></span>
+                <span class="aot-go">${icon("back")}</span>
+            </button>
+            <button class="adm-orders-tile alt dash-tile" type="button" data-a="dash-open">
+                <span class="aot-ico" aria-hidden="true">📊</span>
+                <span class="aot-txt"><b>لوحة المؤشرات</b><small>مبيعاتك وطلباتك ومنتجاتك لأي فترة، مع مقارنة بالفترة السابقة</small></span>
                 <span class="aot-go">${icon("back")}</span>
             </button>
             <button class="adm-orders-tile alt fin-tile" type="button" data-a="fin-open">
@@ -4347,6 +4352,17 @@
         if (t.id === "payFilter") {
             A.filter.pay = t.value;
             renderOrdersList();
+            return;
+        }
+        if (t.id === "ordFrom" || t.id === "ordTo") {
+            A.filter[t.id === "ordFrom" ? "from" : "to"] = t.value;
+            renderBook();
+            return;
+        }
+        if (t.id === "dashFrom" || t.id === "dashTo") {
+            const D = dashState();
+            D[t.id === "dashFrom" ? "from" : "to"] = t.value;
+            renderDash();
         }
     }
 
@@ -4555,6 +4571,8 @@
             case "orders-sheet-close": closeOrderSheet(); return;
             case "paste-import": importPasted(); return;
             case "open-panel": location.hash = "#admin"; open("admin"); return;
+            case "dash-open": A.book = "dash"; location.hash = "#orders"; open("orders"); return;
+            case "ord-dates-clear": A.filter.from = ""; A.filter.to = ""; renderBook(); return;
             case "open-orders": A.book = "orders"; location.hash = "#orders"; open("orders"); return;
             case "open-customers": A.book = "customers"; location.hash = "#orders"; open("orders"); return;
             default: break;
@@ -4562,6 +4580,9 @@
 
         if (d.copyText) { ATHR.store.copyText(d.copyText, "نُسخ الرابط"); return; }
         if (d.book) { A.book = d.book; renderBook(); return; }
+        if (d.dashP) { dashState().p = d.dashP; renderDash(); return; }
+        if (d.dashM) { dashState().metric = d.dashM; renderDash(); return; }
+        if (d.orderPrint) { const o = A.orders.find((x) => x.id === d.orderPrint); if (o) { printOrder(o); logAdmin("طباعة طلب", o.order_no); } return; }
         if (d.days) { A.statsDays = Number(d.days); renderBook(); return; }
         if (d.reviewSet) { setReviewStatus(d.reviewSet, d.value); return; }
         if (d.reviewDel) { deleteReview(d.reviewDel); return; }
@@ -5279,6 +5300,7 @@
             A.errors = [];
             storage.del(DRAFT_KEY);
             busyMessage("");
+            logAdmin("نشر تغييرات المتجر");
             toast("نُشرت التغييرات ✅ تظهر للزبائن فوراً، وفي جوجل خلال ساعة");
             ATHR.store.reload().catch(() => {});
         } catch (error) {
@@ -5298,6 +5320,8 @@
     // =====================================================
     // ORDERS BOOK
     // =====================================================
+
+    const STATUS_AR = { new: "جديد", preparing: "جاري التجهيز", delivered: "تم التسليم" };
 
     async function openOrders() {
         root().innerHTML = `<div class="adm-loading">جاري تحميل الطلبات...</div>`;
@@ -5322,7 +5346,7 @@
 
     function renderBook() {
         const pending = A.reviews.filter((r) => r.status === "pending").length;
-        const tabs = [["orders", "الطلبات"], ["customers", "العملاء"], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
+        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
         root().innerHTML = `
             <div class="adm-shell">
                 <header class="adm-top">
@@ -5337,6 +5361,11 @@
                 </nav>
                 ${A.book === "orders" ? `<div class="ob-tools">
                     <input class="ai" type="search" id="ordersSearch" placeholder="ابحث بالاسم أو الرقم أو الولاية أو المحافظة أو العنوان أو المنتج" value="${esc(A.filter.q)}">
+                    <div class="ob-dates">
+                        <label><span>من</span><input class="ai sm" type="date" id="ordFrom" value="${esc(A.filter.from || "")}"></label>
+                        <label><span>إلى</span><input class="ai sm" type="date" id="ordTo" value="${esc(A.filter.to || "")}"></label>
+                        ${A.filter.from || A.filter.to ? `<button type="button" class="ab-mini" data-a="ord-dates-clear">مسح التاريخ</button>` : ""}
+                    </div>
                     <div class="ob-filters">
                         <div class="seg" role="group" aria-label="الحالة">
                             ${[["all", "الكل"], ["new", "جديد"], ["preparing", "جاري التجهيز"], ["delivered", "تم التسليم"], ["hidden", "مخفي"]].map(([v, l]) => `<button type="button" data-status="${v}" aria-pressed="${A.filter.status === v}">${l}</button>`).join("")}
@@ -5363,6 +5392,7 @@
             <div class="adm-sheet" id="admSheet" hidden></div>`;
         if (A.book === "reviews") renderReviews();
         else if (A.book === "stats") renderStats();
+        else if (A.book === "dash") renderDash();
         else if (A.book === "customers") renderCustomers();
         else renderOrdersList();
         if (!A.reviewsLoaded) loadReviews().then(() => { if (A.view === "orders") { const tab = $('[data-book="reviews"]'); const n = A.reviews.filter((r) => r.status === "pending").length; if (tab) tab.textContent = `التقييمات${n ? ` (${n})` : ""}`; } }).catch(() => {});
@@ -5885,6 +5915,313 @@
         return ATHR.fill(cfg().sales.review_request_msg, cfg(), { client: (o.customer_name || "").split(" ")[0], link });
     }
 
+    // =====================================================
+    // لوحة المؤشرات: أرقام حقيقية من الطلبات والمنتجات والمصاريف المسجّلة فقط
+    // أي رقم غير موجود في بيانات المتجر يظهر «غير متوفر» بدل التقدير
+    // =====================================================
+
+    const DASH_PERIODS = [["today", "اليوم"], ["7", "آخر 7 أيام"], ["30", "آخر 30 يوم"], ["month", "هذا الشهر"], ["prev", "الشهر السابق"], ["custom", "فترة مخصصة"]];
+    const NA = `<span class="dash-na">غير متوفر</span>`;
+    const dayAdd = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+    const dayDiff = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
+    const dayLabel = (day) => `${Number(day.slice(8, 10))}/${Number(day.slice(5, 7))}`;
+
+    function dashState() {
+        if (!A.dash) A.dash = { p: "7", from: "", to: "", metric: "sales", stats: null, log: null };
+        return A.dash;
+    }
+
+    function dashRange() {
+        const D = dashState();
+        const today = muscatDay();
+        let from = today;
+        let to = today;
+        if (D.p === "7") from = dayAdd(today, -6);
+        else if (D.p === "30") from = dayAdd(today, -29);
+        else if (D.p === "month") from = `${today.slice(0, 7)}-01`;
+        else if (D.p === "prev") {
+            const m = addMonths(today.slice(0, 7), -1);
+            from = `${m}-01`;
+            to = dayAdd(`${addMonths(m, 1)}-01`, -1);
+        } else if (D.p === "custom") {
+            from = D.from || dayAdd(today, -29);
+            to = D.to || today;
+            if (from > to) [from, to] = [to, from];
+            if (to > today) to = today;
+            if (dayDiff(from, to) > 365) from = dayAdd(to, -365);
+        }
+        const len = dayDiff(from, to) + 1;
+        return { from, to, len, pFrom: dayAdd(from, -len), pTo: dayAdd(from, -1) };
+    }
+
+    const orderDay = (o) => muscatDay(orderTime(o));
+    const inDays = (from, to) => liveOrders().filter((o) => { const d = orderDay(o); return d >= from && d <= to; });
+
+    function dashAgg(list) {
+        const a = { n: list.length, sales: 0, delivery: 0, discount: 0, gifts: 0, new: 0, preparing: 0, delivered: 0 };
+        list.forEach((o) => {
+            a.sales += Number(o.total || 0);
+            a.delivery += Number(o.delivery_price || 0);
+            a.discount += Number(o.discount || 0) + Number(o.coupon_discount || 0);
+            if (o.gift) a.gifts++;
+            if (a[o.status] !== undefined) a[o.status]++;
+        });
+        a.sales = r3(a.sales);
+        a.delivery = r3(a.delivery);
+        a.discount = r3(a.discount);
+        a.avg = a.n ? r3(a.sales / a.n) : 0;
+        return a;
+    }
+
+    // نسبة التغير مقابل الفترة السابقة. لو ما فيه رقم سابق نقول ذلك بدل نسبة وهمية.
+    function dashDelta(cur, prev) {
+        if (!prev) return cur ? `<small class="dash-d">لا توجد فترة سابقة للمقارنة</small>` : "";
+        const p = Math.round(((cur - prev) / prev) * 1000) / 10;
+        if (p === 0) return `<small class="dash-d">مثل الفترة السابقة</small>`;
+        return `<small class="dash-d ${p > 0 ? "up" : "down"}">${p > 0 ? "▲" : "▼"} ${Math.abs(p)}% عن السابقة</small>`;
+    }
+
+    function dashSold(list) {
+        const map = new Map();
+        list.forEach((o) => (o.items || []).forEach((it) => {
+            const key = it.id || it.label || it.name;
+            if (!key) return;
+            const cur = map.get(key) || { id: it.id || "", name: it.label || it.name || "", qty: 0, total: 0 };
+            cur.qty += Number(it.qty) || 0;
+            cur.total += Number(it.total) || 0;
+            map.set(key, cur);
+        }));
+        return map;
+    }
+
+    function dashChart(range, cur, prev, metric) {
+        const step = range.len > 62 ? 7 : 1;
+        const count = Math.ceil(range.len / step);
+        const bucket = (list, from) => {
+            const arr = new Array(count).fill(0);
+            list.forEach((o) => {
+                const i = Math.floor(dayDiff(from, orderDay(o)) / step);
+                if (i >= 0 && i < count) arr[i] += metric === "sales" ? Number(o.total || 0) : 1;
+            });
+            return arr;
+        };
+        const a = bucket(cur, range.from);
+        const b = bucket(prev, range.pFrom);
+        const max = Math.max(1, ...a, ...b);
+        const W = 340, H = 176, padL = 6, padR = 36, padT = 14, padB = 26;
+        const plotW = W - padL - padR, plotH = H - padT - padB;
+        const gw = plotW / count;
+        const bw = Math.max(2, Math.min(18, gw - 2));
+        const y = (v) => padT + plotH - (v / max) * plotH;
+        const fmt = (v) => (metric === "sales" ? (v >= 1000 ? `${Math.round(v / 100) / 10}K` : String(Math.round(v * 10) / 10)) : String(Math.round(v)));
+        const bars = a.map((v, i) => {
+            const x = W - padR - (i + 1) * gw + (gw - bw) / 2; // الأقدم يمين والأحدث يسار
+            const day = dayAdd(range.from, i * step);
+            const label = metric === "sales" ? money(v) : ordersAr(v);
+            const pv = b[i];
+            return `<g><title>${dayLabel(day)}: ${esc(label)}</title>
+                ${pv > 0 ? `<rect class="dc-prev" x="${x}" y="${y(pv)}" width="${bw}" height="${padT + plotH - y(pv)}" rx="2"/>` : ""}
+                ${v > 0 ? `<rect class="dc-cur" x="${x + bw * 0.15}" y="${y(v)}" width="${bw * 0.7}" height="${padT + plotH - y(v)}" rx="2"/>` : ""}</g>`;
+        }).join("");
+        const grid = [0, max / 2, max].map((v) => `<line class="dc-g" x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}"/><text class="dc-t" x="${W - padR + 4}" y="${y(v) + 3.5}">${fmt(v)}</text>`).join("");
+        const first = `<text class="dc-t" x="${W - padR}" y="${H - 8}" text-anchor="end">${dayLabel(range.from)}</text>`;
+        const last = `<text class="dc-t" x="${padL}" y="${H - 8}" text-anchor="start">${dayLabel(range.to)}</text>`;
+        const total = (arr) => arr.reduce((s, v) => s + v, 0);
+        return { svg: `<svg viewBox="0 0 ${W} ${H}" class="dash-svg" role="img" aria-label="${metric === "sales" ? "المبيعات" : "عدد الطلبات"} ${step === 7 ? "أسبوعياً" : "يومياً"}">${grid}${bars}${first}${last}</svg>`, step, curTotal: total(a), prevTotal: total(b) };
+    }
+
+    function dashExpenses(range) {
+        const f = finState();
+        if (!f.loaded) return null;
+        const out = [];
+        for (let m = range.from.slice(0, 7); m <= range.to.slice(0, 7); m = addMonths(m, 1)) {
+            expensesIn(m).forEach((x) => { if (x.shown >= range.from && x.shown <= range.to) out.push(x); });
+        }
+        return out;
+    }
+
+    function renderDash() {
+        const body = $("#ordersBody");
+        if (!body || A.book !== "dash") return;
+        const D = dashState();
+        const range = dashRange();
+        const cur = inDays(range.from, range.to);
+        const prev = inDays(range.pFrom, range.pTo);
+        const a = dashAgg(cur);
+        const b = dashAgg(prev);
+        const sold = dashSold(cur);
+        const prods = (A.draft ? A.draft.products : []).filter((p) => p.is_visible !== false);
+        const top = Array.from(sold.values()).sort((x, y2) => y2.qty - x.qty).slice(0, 6);
+        const worst = prods.map((p) => ({ name: p.name, qty: sold.has(p.id) ? sold.get(p.id).qty : 0 })).sort((x, y2) => x.qty - y2.qty || String(x.name).localeCompare(String(y2.name), "ar")).slice(0, 6);
+        const tracked = prods.filter((p) => ATHR.stockOf(p) !== null);
+        const low = lowStockProducts().sort((x, y2) => ATHR.stockOf(x) - ATHR.stockOf(y2));
+        const chart = dashChart(range, cur, prev, D.metric);
+        const oldest = A.orders.length ? orderDay(A.orders[A.orders.length - 1]) : "";
+        const partial = A.orders.length >= 1000 && oldest && range.pFrom < oldest;
+        const exps = dashExpenses(range);
+        const f = finState();
+        if (!f.loaded && !f.loading) loadFinance().then(() => { if (A.book === "dash" && A.view === "orders") renderDash(); }).catch(() => {});
+        const catSum = (k) => (exps ? r3(exps.filter((x) => x.c === k).reduce((s, x) => s + Number(x.a || 0), 0)) : 0);
+        const expTotal = exps ? r3(exps.reduce((s, x) => s + Number(x.a || 0), 0)) : 0;
+        const stockCost = catSum("stock");
+        const adsCost = catSum("ads");
+        const otherCost = r3(expTotal - stockCost - adsCost);
+        const net = exps && expTotal > 0 ? r3(a.sales - expTotal) : null;
+        const kpi = (label, val, extra = "", cls = "") => `<div class="dash-k ${cls}"><small>${label}</small><b>${val}</b>${extra}</div>`;
+        const rangeText = range.len === 1 ? dayLabel(range.from) : `${dayLabel(range.from)} ← ${dayLabel(range.to)}`;
+        const row = (name, qty, extra = "") => `<li><span>${esc(name)}</span><b>${qty}</b>${extra}</li>`;
+        const finRow = (label, val, hint = "") => `<li><span>${label}${hint ? `<small>${hint}</small>` : ""}</span><b>${val}</b></li>`;
+
+        body.innerHTML = `
+            <div class="dash">
+                <div class="seg dash-periods" role="group" aria-label="الفترة">${DASH_PERIODS.map(([v, l]) => `<button type="button" data-dash-p="${v}" aria-pressed="${D.p === v}">${l}</button>`).join("")}</div>
+                ${D.p === "custom" ? `<div class="dash-custom"><label class="af"><span>من</span><input class="ai" type="date" id="dashFrom" value="${range.from}" max="${muscatDay()}"></label><label class="af"><span>إلى</span><input class="ai" type="date" id="dashTo" value="${range.to}" max="${muscatDay()}"></label></div>` : ""}
+                <p class="adm-muted dash-range">الفترة: <b>${rangeText}</b> (${range.len} ${range.len === 1 ? "يوم" : "يوم"}) · تُقارن بـ ${dayLabel(range.pFrom)} ← ${dayLabel(range.pTo)}</p>
+                ${partial ? `<p class="adm-note-warn">تنبيه: الدفتر يحمّل آخر 1000 طلب فقط، فقد لا تشمل مقارنة الفترة السابقة كل الطلبات.</p>` : ""}
+
+                <section class="dash-grid">
+                    ${kpi("إجمالي المبيعات", money(a.sales), dashDelta(a.sales, b.sales), "main")}
+                    ${kpi("عدد الطلبات", a.n, dashDelta(a.n, b.n))}
+                    ${kpi("متوسط قيمة الطلب", a.n ? money(a.avg) : NA, a.n ? dashDelta(a.avg, b.avg) : "")}
+                    ${kpi("طلبات جديدة", a.new, `<small class="dash-d">بانتظار التجهيز</small>`, a.new ? "hot" : "")}
+                    ${kpi("قيد التجهيز", a.preparing)}
+                    ${kpi("مكتملة (تم التسليم)", a.delivered)}
+                    ${kpi("ملغية", NA, `<small class="dash-d">النظام لا يسجّل حالة إلغاء</small>`)}
+                </section>
+
+                <section class="adm-card">
+                    <div class="dash-h"><h2>الرسم البياني</h2>
+                        <div class="seg" role="group" aria-label="المقياس">${[["sales", "المبيعات"], ["orders", "الطلبات"]].map(([v, l]) => `<button type="button" data-dash-m="${v}" aria-pressed="${D.metric === v}">${l}</button>`).join("")}</div></div>
+                    ${chart.svg}
+                    <p class="dash-leg"><i class="dc-cur-k"></i> الفترة الحالية${chart.step === 7 ? " (كل عمود أسبوع)" : ""} <i class="dc-prev-k"></i> الفترة السابقة (بنفس الترتيب)</p>
+                    <p class="adm-muted">${D.metric === "sales" ? `${money(chart.curTotal)} مقابل ${money(chart.prevTotal)}` : `${ordersAr(chart.curTotal)} مقابل ${ordersAr(chart.prevTotal)}`} في الفترة السابقة.</p>
+                </section>
+
+                <section class="adm-card">
+                    <h2>المنتجات</h2>
+                    <h3 class="dash-h3">الأكثر مبيعاً</h3>
+                    ${top.length ? `<ol class="dash-list">${top.map((t) => row(t.name, `${piecesAr(t.qty)}`, `<small>${money(t.total)}</small>`)).join("")}</ol>` : `<p class="adm-muted">لا توجد مبيعات في هذه الفترة.</p>`}
+                    <h3 class="dash-h3">الأقل مبيعاً (المعروضة في المتجر)</h3>
+                    ${worst.length ? `<ol class="dash-list">${worst.map((t) => row(t.name, t.qty ? piecesAr(t.qty) : "لم يُبع")).join("")}</ol>` : `<p class="adm-muted">لا توجد منتجات معروضة.</p>`}
+                    <h3 class="dash-h3">المخزون</h3>
+                    ${tracked.length ? (low.length ? `<ol class="dash-list">${low.slice(0, 8).map((p) => row(p.name, ATHR.stockOf(p) <= 0 ? "نفد" : `باقي ${ATHR.stockOf(p)}`)).join("")}</ol><p class="adm-muted">حد التنبيه: ${Number(cfg().sales.low_stock) || 0} قطع (تتغير من «المبيعات والعروض»).</p>` : `<p class="adm-muted">لا يوجد منتج قرب ينفد (${tracked.length} منتج بمخزون مُتابَع).</p>`) : `<p class="adm-muted">لا يوجد منتج مفعّل له تتبع مخزون، لذلك لا تتوفر أرقام مخزون. فعّل «تتبع المخزون» للمنتج من تعديل المنتج.</p>`}
+                </section>
+
+                <section class="adm-card" id="dashTraffic"><h2>الزيارات والتحويل</h2><p class="adm-muted">جاري التحميل...</p></section>
+
+                <section class="adm-card dash-fin">
+                    <h2>التقرير المالي <small class="adm-muted">منفصل · المبيعات ليست ربحاً</small></h2>
+                    <ul class="dash-list fin">
+                        ${finRow("إجمالي المبيعات", money(a.sales), "بعد الخصم، شامل رسوم التوصيل")}
+                        ${finRow("الخصومات الممنوحة", a.discount ? `- ${money(a.discount)}` : money(0), "مأخوذة من الطلبات")}
+                        ${finRow("رسوم التوصيل المحصّلة", money(a.delivery))}
+                        ${finRow("المبيعات بدون التوصيل", money(r3(a.sales - a.delivery)))}
+                        ${finRow("تكلفة المنتجات", !f.loaded ? (f.loading ? "..." : NA) : stockCost ? money(stockCost) : NA, stockCost ? "من مصاريف «بضاعة وطباعة»" : "لم تُسجَّل تكلفة بضاعة في هذه الفترة")}
+                        ${finRow("تكلفة التسويق", !f.loaded ? (f.loading ? "..." : NA) : adsCost ? money(adsCost) : NA, adsCost ? "من مصاريف «إعلانات»" : "لم تُدخل تكلفة إعلانات")}
+                        ${finRow("مصاريف أخرى", f.loaded ? money(otherCost) : NA)}
+                        ${finRow("<b>الربح الصافي التقديري</b>", net === null ? NA : `<span class="${net < 0 ? "neg" : "pos"}">${signMoney(net)}</span>`, net === null ? "يحتاج مصاريف مسجّلة في هذه الفترة" : "المبيعات − المصاريف المسجّلة")}
+                    </ul>
+                    <p class="adm-muted">الربح تقديري ويعتمد على المصاريف التي سجّلتها في «المبيعات والمصاريف». ${f.err ? "تعذر تحميل المصاريف الآن." : ""}</p>
+                </section>
+
+                <section class="adm-card" id="dashLog"><h2>سجل العمليات</h2><p class="adm-muted">جاري التحميل...</p></section>
+            </div>`;
+        dashTraffic(range, a);
+        dashLoadLog();
+    }
+
+    async function dashTraffic(range, a) {
+        const el = $("#dashTraffic");
+        if (!el) return;
+        let rows = [];
+        try {
+            const { data, error } = await sb.from("stats_daily").select("day,key,n").gte("day", range.from).lte("day", range.to).limit(5000);
+            if (error) throw error;
+            rows = data || [];
+        } catch {
+            el.innerHTML = `<h2>الزيارات والتحويل</h2><p class="adm-muted">تعذر تحميل أرقام الزيارات الآن.</p>`;
+            return;
+        }
+        if (A.book !== "dash" || !$("#dashTraffic")) return;
+        const sum = (k) => rows.filter((r) => r.key === k).reduce((s, r) => s + Number(r.n || 0), 0);
+        const visits = sum("visit");
+        const adds = sum("add");
+        const checkouts = sum("checkout");
+        const web = inDays(range.from, range.to).filter((o) => o.source === "web");
+        const pct = (x, y2) => (y2 > 0 ? `${Math.round((x / y2) * 1000) / 10}%` : NA);
+        const ch = Object.keys(CH_NAMES).map((k) => ({ k, v: sum(`visit:${k}`), o: web.filter((x) => (x.channel || "direct") === k).length })).filter((c) => c.v || c.o).sort((x, y2) => y2.v - x.v || y2.o - x.o);
+        el.innerHTML = `<h2>الزيارات والتحويل</h2>
+            ${visits || web.length ? `<div class="dash-grid sm">
+                <div class="dash-k"><small>الزيارات</small><b>${visits || NA}</b></div>
+                <div class="dash-k"><small>أضافوا للسلة</small><b>${adds || NA}</b></div>
+                <div class="dash-k"><small>بدأوا الطلب</small><b>${checkouts || NA}</b></div>
+                <div class="dash-k"><small>طلبات من المتجر</small><b>${web.length}</b></div>
+                <div class="dash-k"><small>نسبة التحويل</small><b>${pct(web.length, visits)}</b></div>
+            </div>
+            ${ch.length ? `<table class="adm-table"><thead><tr><th>المصدر</th><th>زيارات</th><th>طلبات</th></tr></thead><tbody>${ch.map((c) => `<tr><td>${esc(chName(c.k))}</td><td>${c.v}</td><td>${c.o}</td></tr>`).join("")}</tbody></table>` : ""}`
+        : `<p class="adm-muted">لا توجد زيارات مسجّلة في هذه الفترة، فنسبة التحويل ${NA}.</p>`}`;
+    }
+
+    // سجل العمليات: يُحفظ في جدول admin_log (للمدير فقط)
+    async function logAdmin(action, target, detail) {
+        try {
+            const { data } = await sb.auth.getSession();
+            const actor = data && data.session && data.session.user ? data.session.user.email : "";
+            await sb.from("admin_log").insert({ actor, action, target: target || null, detail: detail || null });
+            if (A.dash) A.dash.log = null;
+        } catch { /* السجل اختياري ولا يوقف العملية */ }
+    }
+
+    async function dashLoadLog() {
+        const el = $("#dashLog");
+        if (!el) return;
+        let rows = [];
+        try {
+            const { data, error } = await sb.from("admin_log").select("at,actor,action,target,detail").order("at", { ascending: false }).limit(30);
+            if (error) throw error;
+            rows = data || [];
+        } catch {
+            el.innerHTML = `<h2>سجل العمليات</h2><p class="adm-muted">تعذر تحميل السجل الآن.</p>`;
+            return;
+        }
+        if (!$("#dashLog")) return;
+        el.innerHTML = `<h2>سجل العمليات <small class="adm-muted">آخر ${rows.length || 0}</small></h2>${rows.length ? `<ul class="dash-list log">${rows.map((r) => { const w = ATHR.muscatParts(r.at); return `<li><span>${esc(r.action)}${r.target ? ` · <b dir="ltr">${esc(r.target)}</b>` : ""}${r.detail ? `<small>${esc(r.detail)}</small>` : ""}</span><small>${esc(w.date)} ${esc(w.time)}</small></li>`; }).join("")}</ul>` : `<p class="adm-muted">لا توجد عمليات مسجّلة بعد. تظهر هنا تغييرات الطلبات المهمة من الآن.</p>`}`;
+    }
+
+    // طباعة تفاصيل الطلب (بدون ملاحظاتك الخاصة)
+    function printOrder(o) {
+        const w = window.open("", "_blank");
+        if (!w) { toast("اسمح بالنوافذ المنبثقة ثم أعد المحاولة"); return; }
+        const when = ATHR.muscatParts(o.ordered_at);
+        const items = Array.isArray(o.items) && o.items.length
+            ? o.items.map((it) => `<tr><td>${esc(it.label || it.name)}</td><td>${Number(it.qty) || 0}</td><td>${money(it.price)}</td><td>${money(it.total)}</td></tr>`).join("")
+            : itemsList(o).map((l) => `<tr><td colspan="4">${esc(l.replace(/^•\s*/, ""))}</td></tr>`).join("");
+        const line = (l, v) => (v ? `<tr><th>${l}</th><td colspan="3">${v}</td></tr>` : "");
+        const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(o.order_no)}</title><style>
+            body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;margin:24px;color:#111;font-size:15px}
+            h1{font-size:20px;margin:0 0 4px}small{color:#555}table{width:100%;border-collapse:collapse;margin:12px 0}
+            th,td{border:1px solid #bbb;padding:7px 9px;text-align:right;vertical-align:top}th{background:#f1f1f1;width:28%}
+            .items th{width:auto}.tot td{font-weight:700}@media print{button{display:none}}</style></head><body>
+            <h1>${esc(ATHR.storeName(cfg()))} — طلب <span dir="ltr">${esc(o.order_no)}</span></h1>
+            <small>${esc(when.day)} ${esc(when.date)} — ${esc(when.time)}</small>
+            <table>${line("العميل", esc(o.customer_name || ""))}${line("الهاتف", o.phone ? `<span dir="ltr">${esc(ATHR.phoneText(o.phone, o.country))}</span>` : "")}
+            ${line("العنوان", esc([o.governorate, o.wilaya].filter(Boolean).join(" — ") + (o.office ? ` — المكتب: ${o.office}` : o.address ? ` — ${o.address}` : "")))}
+            ${line("التوصيل", esc(o.delivery_name || ""))}${line("الدفع", esc(o.payment_name || ""))}
+            ${o.gift ? line("هدية إلى", esc([o.gift_name, o.gift_phone].filter(Boolean).join(" — "))) + line("رسالة الهدية", esc(o.gift_message || "")) : ""}
+            ${line("ملاحظة العميل", esc(o.notes || ""))}</table>
+            <table class="items"><thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>المجموع</th></tr></thead><tbody>${items}</tbody>
+            <tfoot>${Number(o.discount) > 0 ? `<tr><td colspan="3">الخصم</td><td>- ${money(o.discount)}</td></tr>` : ""}
+            ${Number(o.coupon_discount) > 0 ? `<tr><td colspan="3">كود ${esc(o.coupon || "")}</td><td>- ${money(o.coupon_discount)}</td></tr>` : ""}
+            <tr><td colspan="3">رسوم التوصيل</td><td>${Number(o.delivery_price) > 0 ? money(o.delivery_price) : "مجاني"}</td></tr>
+            <tr class="tot"><td colspan="3">الإجمالي النهائي</td><td>${money(o.total)}</td></tr></tfoot></table>
+            <button onclick="window.print()">طباعة</button></body></html>`;
+        w.document.open();
+        w.document.write(html);
+        w.document.close();
+        w.focus();
+        setTimeout(() => { try { w.print(); } catch { /* المستخدم يطبع يدوياً */ } }, 350);
+    }
+
     // ---------- performance ----------
 
     async function renderStats() {
@@ -5987,6 +6324,11 @@
                 if (f.status !== "all" && o.status !== f.status) return false;
             }
             if (f.pay !== "all" && o.payment_type !== f.pay) return false;
+            if (f.from || f.to) {
+                const day = orderDay(o);
+                if (f.from && day < f.from) return false;
+                if (f.to && day > f.to) return false;
+            }
             if (!q) return true;
             const hay = [o.order_no, o.customer_name, o.phone, o.gift_name, o.gift_phone, o.wilaya, o.governorate, o.address, o.office, o.items_text, countryLabel(o.country),
                 ...(o.items || []).map((it) => it.label || it.name)].filter(Boolean).join(" ").toLowerCase();
@@ -6044,7 +6386,7 @@
 
         body.innerHTML = stats + `<div class="cust-actions"><button class="ab-mini" type="button" data-a="xlsx-orders">⬇️ تنزيل الطلبات Excel (${list.length})</button></div>` + list.map((o) => {
             const when = ATHR.muscatParts(o.ordered_at);
-            return `<article class="oc${o.status === "delivered" ? " delivered" : o.status === "preparing" ? " preparing" : ""}${o.hidden ? " is-hidden" : ""}">
+            return `<article class="oc${o.status === "new" ? " is-new" : ""}${o.status === "delivered" ? " delivered" : o.status === "preparing" ? " preparing" : ""}${o.hidden ? " is-hidden" : ""}">
                 <header class="oc-head">
                     <div><b dir="ltr">${esc(o.order_no)}</b> <span class="tag${o.channel === "wa_agent" ? " wa" : ""}">${o.source === "web" ? "من المتجر" : o.source === "paste" ? "من واتساب" : o.channel === "wa_agent" ? "🤖 من وكيل واتساب" : "يدوي"}</span>${o.source === "web" && o.channel && o.channel !== "direct" ? ` <span class="tag ch">عبر ${esc(CHANNELS[o.channel] || o.channel)}</span>` : ""}${o.gift ? ` <span class="tag gift">🎁 هدية</span>` : ""}${o.coupon ? ` <span class="tag cp" dir="ltr">🎟️ ${esc(o.coupon)}</span>` : ""}</div>
                     <span class="oc-wait${o.status === "new" ? " new" : o.status === "preparing" ? " preparing" : ""}">${esc(waiting(o))}</span>
@@ -6090,6 +6432,7 @@
                     ${o.status === "new" && o.phone ? `<button type="button" class="ab-mini" data-order-remind="${esc(o.id)}">تذكير بالطلب</button>` : ""}
                     ${o.status === "delivered" && o.phone ? `<button type="button" class="ab-mini wa" data-order-review="${esc(o.id)}">اطلب تقييم</button>` : ""}
                     <button type="button" class="ab-mini" data-order-copy="${esc(o.id)}">نسخ</button>
+                    <button type="button" class="ab-mini" data-order-print="${esc(o.id)}">🖨️ طباعة</button>
                     <button type="button" class="ab-mini" data-order-hide="${esc(o.id)}">${o.hidden ? "إظهار في الدفتر" : "إخفاء"}</button>
                     <button type="button" class="ab-mini danger" data-order-delete="${esc(o.id)}">🗑️ حذف</button>
                 </div>
@@ -6107,6 +6450,7 @@
         A.orders = A.orders.filter((x) => x.id !== id);
         closeOrderSheet();
         renderOrdersList();
+        logAdmin("حذف طلب", o.order_no, `${money(o.total)}`);
         toast("انحذف الطلب ✓");
         // أرقام العميل (عدد الطلبات والمشتريات) تنحسب عند إضافة الطلب، فننقص منها هنا
         try {
@@ -6140,6 +6484,7 @@
             o[field] = before;
             toast("تعذر الحفظ. تأكد من الإنترنت.");
         } else if (field !== "admin_note") {
+            logAdmin(field === "status" ? "تغيير حالة طلب" : field === "hidden" ? (value ? "إخفاء طلب" : "إظهار طلب") : "تعديل طلب", o.order_no, field === "status" ? `${STATUS_AR[before] || before} ← ${STATUS_AR[value] || value}` : field === "payment_type" ? `الدفع: ${before} ← ${value}` : "");
             toast(field === "hidden" ? (value ? "أُخفي الطلب" : "أُظهر الطلب") : "حُفظ");
         }
         if (field !== "admin_note") renderOrdersList();
