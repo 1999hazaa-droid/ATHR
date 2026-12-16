@@ -4182,6 +4182,7 @@
                 ${text("config.seo.google_verification", "رمز التحقق من Google Search Console", { dir: "ltr", placeholder: "الصق الرمز أو وسم meta كاملاً", help: "من Search Console اختر طريقة «علامة HTML» وانسخ الرمز هنا، ثم انشر وانتظر حتى ساعة قبل الضغط على «تحقق»." })}
                 <p class="adm-muted">لكل منتج وقسم صفحة خاصة يقرؤها جوجل، تُحدَّث تلقائياً كل ساعة بعد النشر. خريطة الموقع: <code dir="ltr">${esc(siteLink(ATHR.base() + "sitemap.xml"))}</code></p>`,
                 "عناوين المنتجات وأوصافها تؤثر على ظهورك في البحث. اكتب وصفاً لكل قسم في «الأقسام والألوان».")
+            + seoHealthCard()
             + card("زر واتساب السريع", `
                 ${toggle("config.contact.wa_float", "إظهار زر واتساب العائم في كل الصفحة")}
                 ${text("config.contact.wa_float_msg", "الرسالة الجاهزة عند ضغط الزائر على الزر", { placeholder: d.wa_float_msg })}`)
@@ -5563,6 +5564,44 @@
         if (error) throw error;
         A.orders = data || [];
         A.ordersLoaded = true;
+    }
+
+    // فحص جاهزية SEO من بيانات المتجر الفعلية (بدون أرقام وهمية)
+    function seoHealthCard() {
+        const prods = (A.draft ? A.draft.products : []).filter((p) => p.is_visible !== false);
+        const cats = A.draft ? A.draft.categories : [];
+        const clean = (x) => String(x || "").replace(/\s+/g, " ").trim();
+        const short = prods.filter((p) => clean(p.description).length < 60);
+        const noImg = prods.filter((p) => !p.image_url);
+        const catShort = cats.filter((c) => clean(c.description).length < 40);
+        const byDesc = new Map();
+        prods.forEach((p) => { const k = clean(p.description); if (k.length >= 20) byDesc.set(k, (byDesc.get(k) || []).concat(p)); });
+        const sameDesc = Array.from(byDesc.values()).filter((g) => g.length > 1);
+        const byName = new Map();
+        prods.forEach((p) => { const k = clean(p.name); byName.set(k, (byName.get(k) || []).concat(p)); });
+        const sameName = Array.from(byName.values()).filter((g) => g.length > 1);
+        const seo = cfg().seo || {};
+        const verified = Boolean(String(seo.google_verification || "").trim());
+        const row = (ok, label, names) => `<li class="${ok ? "ok" : "warn"}"><span aria-hidden="true">${ok ? "✅" : "⚠️"}</span><span>${label}${!ok && names && names.length ? `<small class="adm-muted"> · ${names.slice(0, 6).map((x) => esc(x)).join("، ")}${names.length > 6 ? `، و${names.length - 6} غيرها` : ""}</small>` : ""}</span></li>`;
+        const site = siteLink(ATHR.base());
+        return card("فحص جاهزية SEO", `
+            <ul class="seo-check">
+                ${row(!short.length, short.length ? `${short.length} منتج وصفه أقصر من 60 حرفاً (اكتب وصفاً أصلياً مفيداً من «المنتجات»)` : "كل المنتجات المعروضة لها وصف كافٍ", short.map((p) => p.name))}
+                ${row(!sameDesc.length, sameDesc.length ? `${sameDesc.length} مجموعة منتجات تكرر نفس الوصف حرفياً` : "لا توجد أوصاف مكررة", sameDesc.map((g) => g.map((p) => p.name)[0]))}
+                ${row(!sameName.length, sameName.length ? `${sameName.length} اسم منتج مكرر (يضعف التمييز في البحث)` : "أسماء المنتجات غير مكررة", sameName.map((g) => g[0].name))}
+                ${row(!noImg.length, noImg.length ? `${noImg.length} منتج بلا صورة رئيسية` : "كل المنتجات لها صورة", noImg.map((p) => p.name))}
+                ${row(!catShort.length, catShort.length ? `${catShort.length} قسم وصفه أقصر من 40 حرفاً (من «الأقسام والألوان»)` : "كل الأقسام لها وصف تعريفي", catShort.map((c) => c.name))}
+                ${row(clean(seo.home_title).length === 0 || (clean(seo.home_title).length >= 30 && clean(seo.home_title).length <= 65), "عنوان الصفحة الرئيسية بطول مناسب (30–65 حرفاً)")}
+                ${row(verified, verified ? "رمز Search Console مضاف" : "لم يُضف رمز التحقق من Search Console بعد")}
+            </ul>
+            <p class="adm-muted">النصوص البديلة للصور (ALT)، العناوين، الوصف، Canonical، خريطة الموقع، وبيانات المنتج المنظمة (بالسعر والتوفر الحقيقيين) تُولَّد تلقائياً لكل صفحة. تقييمات المنتجات تظهر في البيانات المنظمة فقط من تقييمات عملائك الفعلية.</p>
+            <div class="adm-note"><b>ربط Search Console (مرة واحدة):</b>
+                <ol class="seo-steps">
+                    <li>افتح <a href="https://search.google.com/search-console" target="_blank" rel="noopener">Search Console</a> ← إضافة موقع ← «بادئة العنوان» وأدخل <code dir="ltr">${esc(site)}</code></li>
+                    <li>اختر «علامة HTML»، انسخ الرمز والصقه أعلاه، ثم انشر وانتظر حتى ساعة.</li>
+                    <li>اضغط «تحقق»، ثم من «Sitemaps» أضف <code dir="ltr">sitemap.xml</code>.</li>
+                </ol>
+                الصفحات المفهرسة وغير المفهرسة، أخطاء الزحف، الكلمات، الظهور، النقرات، ومتوسط الترتيب تُعرض داخل Search Console نفسه (جوجل لا تتيحها لموقع خارجي بدون ربط حسابك برمجياً)، وتبدأ بالظهور بعد أيام من الفهرسة.</div>`);
     }
 
     function renderBook() {

@@ -378,7 +378,7 @@
         const src = V.img(p);
         return `<article class="card${out ? " soldout" : ""}" data-card="${esc(p.id)}">
             <a class="card-img" href="${url}" tabindex="-1" aria-hidden="true">
-                ${src ? `<img src="${esc(src)}" alt="" width="400" height="500"${eager ? "" : ' loading="lazy"'}${high ? ' fetchpriority="high"' : ""} decoding="async">` : ""}
+                ${src ? `<img src="${esc(src)}" alt="${esc(V.label(v, p))}" width="400" height="500"${eager ? "" : ' loading="lazy"'}${high ? ' fetchpriority="high"' : ""} decoding="async">` : ""}
                 ${badge}
             </a>
             ${V.favBtn(v, p)}
@@ -443,9 +443,9 @@
         const full = Number(a.price) + Number(other.price);
         return `<article class="set-card">
             <a class="set-imgs" href="${ATHR.url.product(a)}" aria-label="${esc(V.label(v, a))}">
-                <span>${V.img(a) ? `<img src="${esc(V.img(a))}" alt="" loading="lazy" decoding="async" width="300" height="375">` : ""}</span>
+                <span>${V.img(a) ? `<img src="${esc(V.img(a))}" alt="${esc(V.label(v, a))}" loading="lazy" decoding="async" width="300" height="375">` : ""}</span>
                 <i aria-hidden="true">+</i>
-                <span>${V.img(other) ? `<img src="${esc(V.img(other))}" alt="" loading="lazy" decoding="async" width="300" height="375">` : ""}</span>
+                <span>${V.img(other) ? `<img src="${esc(V.img(other))}" alt="${esc(V.label(v, other))}" loading="lazy" decoding="async" width="300" height="375">` : ""}</span>
             </a>
             <div class="set-body">
                 <b class="set-name">${esc(V.pname(a))} + ${esc(V.pname(other))}</b>
@@ -505,7 +505,7 @@
                 ? t("أكمل الطقم: «{name}» بخصم {pct}%", { name: V.label(v, other), pct })
                 : t("اشترِ «{name}» واحصل على هذا المنتج بخصم {pct}%", { name: V.label(v, a), pct });
             return `<div class="offer">
-                <a href="${ATHR.url.product(show)}">${V.img(show) ? `<img src="${esc(V.img(show))}" alt="" loading="lazy" width="104" height="130">` : ""}</a>
+                <a href="${ATHR.url.product(show)}">${V.img(show) ? `<img src="${esc(V.img(show))}" alt="${esc(V.label(v, show))}" loading="lazy" width="104" height="130">` : ""}</a>
                 <div>
                     <strong>${esc(text)}</strong>
                     <span class="price"><b>${esc(t("الطقم {price}", { price: local(v, bundlePrice(a, other, pct)) }))}</b><s>${local(v, full)}</s></span>
@@ -702,7 +702,7 @@
 
     V.hero = function (v) {
         const cfg = v.cfg;
-        if (!cfg.theme.hero_show) return `<h1 class="sr-only">${esc(ATHR.storeName(cfg))}</h1>`;
+        if (!cfg.theme.hero_show) return `<h1 class="sr-only">${esc(V.titles(v, { name: "home" }))}</h1>`;
         // الواجهة المختصرة: العنوان وسطر مزايا صغير فقط
         if (cfg.theme.hero_compact !== false && !cfg.theme.hero_image) {
             const kicker = ct(v, "texts.hero_kicker");
@@ -1096,7 +1096,18 @@
                     ${V.curNote(v)}
                     <div id="gridBox">${list.length ? V.limitedGrid(v, list, shown) : `<div class="empty"><p>${esc(t("لا توجد منتجات في هذا القسم حاليًا."))}</p><a class="btn btn-primary" href="${ATHR.url.home()}">${esc(t("تصفّح كل المنتجات"))}</a></div>`}</div>
                 </div>
-            </section>`;
+            </section>
+            ${V.moreCategories(v, cat)}`;
+    };
+
+    // روابط داخلية لبقية الأقسام (تساعد الزائر ومحركات البحث على الوصول لكل قسم)
+    V.moreCategories = function (v, cat) {
+        const others = (v.categories || []).filter((c) => c.id !== cat.id && c.slug && v.products.some((p) => p.category_id === c.id && p.is_visible !== false));
+        if (!others.length) return "";
+        return `<section class="cat-more section" aria-labelledby="catMoreT"><div class="wrap">
+            <h2 id="catMoreT">${esc(t("تصفّح أقسام أخرى في {name}", { name: ATHR.storeName(v.cfg) || "" }))}</h2>
+            <nav class="cat-links" aria-label="${esc(t("الأقسام"))}">${others.map((c) => `<a href="${ATHR.url.category(c)}">${esc(V.cname(c))}</a>`).join("")}</nav>
+        </div></section>`;
     };
 
     // =====================================================
@@ -1259,7 +1270,7 @@
                     const c = V.colorOf(v, x);
                     const on = x.id === p.id;
                     return `<a class="variant${on ? " on" : ""}${x.is_available === false ? " out" : ""}" href="${ATHR.url.product(x)}" data-replace${on ? ' aria-current="true"' : ""}>
-                        ${V.img(x) ? `<img src="${esc(V.img(x))}" alt="" width="56" height="70" loading="lazy">` : ""}
+                        ${V.img(x) ? `<img src="${esc(V.img(x))}" alt="${esc(V.label(v, x))}" width="56" height="70" loading="lazy">` : ""}
                         <span>${V.dot(c)}${esc(c ? L(c, "name") : "")}</span>
                     </a>`;
                 }).join("")}
@@ -1648,7 +1659,12 @@
             case "product": {
                 const p = route.product;
                 const c = p ? V.colorOf(v, p) : null;
-                return p ? `${V.pname(p)}${c ? ` ${L(c, "name")}` : ""} | ${name}` : name;
+                if (!p) return name;
+                const base = `${V.pname(p)}${c ? ` ${L(c, "name")}` : ""}`;
+                const cat = p.category_id && v.catById ? v.catById.get(p.category_id) : null;
+                const cn = cat ? V.cname(cat) : "";
+                const full = `${base} | ${cn} | ${name}`;
+                return cn && !base.includes(cn) && full.length <= 62 ? full : `${base} | ${name}`;
             }
             case "category": return route.cat ? `${V.cname(route.cat)} | ${name}` : name;
             case "shipping": return `${ct(v, "contact.policy_title")} | ${name}`;

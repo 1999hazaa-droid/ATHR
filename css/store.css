@@ -3050,3 +3050,10 @@ html.lb-open { overflow: hidden; }
 .unsub-card{background:var(--bg,#fff);color:var(--ink,#1b2033);border-radius:18px;padding:24px 22px;max-width:360px;width:100%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.25)}
 .unsub-card h2{margin:0 0 10px;font-size:1.15rem}
 .unsub-card p{margin:0 0 16px;line-height:1.7}
+
+/* روابط داخلية لبقية الأقسام */
+.cat-more{padding-block:8px 28px}
+.cat-more h2{font-size:1.1rem;margin:0 0 12px}
+.cat-links{display:flex;flex-wrap:wrap;gap:8px}
+.cat-links a{padding:7px 14px;border:1px solid var(--line,rgba(0,0,0,.15));border-radius:999px;font-size:.9rem;text-decoration:none;color:inherit}
+.cat-links a:hover{border-color:var(--primary);color:var(--primary)}
