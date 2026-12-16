@@ -219,7 +219,11 @@ const ATHR_DEFAULTS = {
     // بكسل الإعلانات: رقم Meta Pixel (إنستغرام وفيسبوك) ورقم TikTok Pixel. الفارغ = متوقف
     tracking: {
         meta_pixel: "",
-        tiktok_pixel: ""
+        tiktok_pixel: "",
+        ga4_id: "",
+        gtm_id: "",
+        // true = لا تُحمَّل أدوات التتبع الخارجية قبل موافقة الزائر
+        consent_required: false
     },
 
     gift: {
@@ -933,6 +937,14 @@ ATHR.tiktokPixelId = function (raw) {
     const text = String(raw || "").trim();
     const m = text.match(/ttq\.load\(\s*['"]([A-Z0-9]{10,40})['"]/i) || text.match(/sdkid=([A-Z0-9]{10,40})/i) || text.match(/^\s*([A-Z0-9]{10,40})\s*$/i);
     return m ? m[1].toUpperCase() : "";
+};
+ATHR.ga4Id = function (raw) {
+    const m = String(raw || "").match(/\bG-[A-Z0-9]{6,14}\b/i);
+    return m ? m[0].toUpperCase() : "";
+};
+ATHR.gtmId = function (raw) {
+    const m = String(raw || "").match(/\bGTM-[A-Z0-9]{4,10}\b/i);
+    return m ? m[0].toUpperCase() : "";
 };
 // منصات الإعلان تدعم الدولار دائماً، والريال العماني مربوط به: 1 ر.ع = 2.6008 دولار
 ATHR.OMR_USD = 2.6008;

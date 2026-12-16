@@ -233,6 +233,9 @@
     // تسجيل السلة غير المكتملة: المنتجات والقيمة وآخر نشاط. الرقم لا يُسجَّل إلا إذا وافق الزبون على العروض
     const SID_KEY = "athr_cart_sid";
     const CMP_KEY = "athr_cmp";
+    const UTM_KEY = "athr_utm";
+    const PXSENT_KEY = "athr_px_sent";
+    const CONSENT_KEY = "athr_consent";
     let capTimer = 0;
     let capCtx = null;
     function cartSid() {
@@ -257,6 +260,46 @@
     function campaignCode() {
         const c = storage.get(CMP_KEY, null);
         return c && c.c && Date.now() - c.t < 7 * 864e5 ? String(c.c) : null;
+    }
+
+    // روابط الحملات الإعلانية (UTM): نحفظ آخر مصدر لمدة 7 أيام ونرسله مع الطلب
+    const utmClean = (v) => String(v || "").toLowerCase().trim().replace(/\s+/g, "-").replace(/[^a-z0-9_.-]/g, "").slice(0, 60);
+    (function bootUtm() {
+        try {
+            const q = new URLSearchParams(location.search);
+            const s0 = utmClean(q.get("utm_source")), c0 = utmClean(q.get("utm_campaign"));
+            if (!s0 && !c0) return;
+            storage.set(UTM_KEY, { s: s0, m: utmClean(q.get("utm_medium")), c: c0, x: utmClean(q.get("utm_content")), t: Date.now() });
+        } catch { /* اختياري */ }
+    })();
+    function getUtm() {
+        const u = storage.get(UTM_KEY, null);
+        return u && Date.now() - u.t < 7 * 864e5 ? u : null;
+    }
+    function utmFields() {
+        const u = getUtm();
+        return u ? { utm_source: u.s || null, utm_medium: u.m || null, utm_campaign: u.c || null, utm_content: u.x || null } : {};
+    }
+    // أحداث قمع الحملة (زيارة، مشاهدة منتج، إضافة للسلة، بدء الطلب): مرة لكل جلسة، وفقط للحملات المسجلة في اللوحة
+    function adEvent(event, productId = "") {
+        const u = getUtm();
+        if (!u || !u.c || trackingOff()) return;
+        const key = `athr_ad_${event}_${productId}`;
+        if (session.get(key)) return;
+        session.set(key, "1");
+        try {
+            fetch(`${API.url}/rest/v1/rpc/ad_event`, {
+                method: "POST",
+                headers: { apikey: API.key, "Content-Type": "application/json" },
+                body: JSON.stringify({ p_campaign: u.c, p_event: event, p_product: productId || "" }),
+                keepalive: true
+            }).catch(() => {});
+        } catch { /* ignore */ }
+    }
+    function adRoute(route) {
+        adEvent("visit");
+        if (route.name === "product") { const p = findProduct(route.slug); if (p) adEvent("view", p.id); }
+        else if (route.name === "checkout" && computeCart().count) adEvent("checkout");
     }
 
     function cartQty(id) {
@@ -788,6 +831,7 @@
         if (route.name === "product") track("view");
         if (route.name === "checkout" && computeCart().count) track("checkout");
         pixelRoute(route);
+        adRoute(route);
         proofRoute(route.name);
     }
 
@@ -2434,6 +2478,7 @@
             channel,
             cart_sid: cartSid(),
             campaign: campaignCode(),
+            ...utmFields(),
             customer_name: gift && values.gift_from !== "anon" ? String(values.gift_sender || "").trim().replace(/\s+/g, " ").slice(0, 40) || null : null,
             phone: ATHR.storePhone(phone.local, senderCode, S.country),
             governorate: isOm ? null : String(values.gov || "").trim(),
@@ -2529,7 +2574,7 @@
         }
 
         if (saved) track("order");
-        pixelSend("Purchase", tt.lines, { value: order.total, eventId: order.order_no });
+        if (saved) purchaseOnce(order, tt.lines);
         const message = orderMessage({ ...order, ship_kg: tt.kg });
         storage.set(KEYS.lastOrder, { order, message, payment: p, saved });
         placing = false;
@@ -3049,16 +3094,63 @@
     // ولا يعمل على جهاز صاحب المتجر حتى لا تختلط زياراته بنتائج الإعلانات
     // =====================================================
 
-    const PX = { meta: "", tiktok: "", on: false, lastUrl: "" };
+    const PX = { meta: "", tiktok: "", ga4: "", gtm: "", on: false, lastUrl: "" };
+
+    // موافقة التتبع: إن فعّلها صاحب المتجر لا تُحمَّل أدوات الطرف الثالث قبل قبول الزائر
+    function consentOk() {
+        const t = C().tracking || {};
+        return !t.consent_required || storage.get(CONSENT_KEY, "") === "1";
+    }
+    function trackersConfigured() {
+        const t = C().tracking || {};
+        return Boolean(ATHR.metaPixelId(t.meta_pixel) || ATHR.tiktokPixelId(t.tiktok_pixel) || ATHR.ga4Id(t.ga4_id) || ATHR.gtmId(t.gtm_id));
+    }
+    function consentBar() {
+        const t = C().tracking || {};
+        if (!t.consent_required || !trackersConfigured() || trackingOff() || storage.get(CONSENT_KEY, "") !== "" || $("#consentBar")) return;
+        const bar = document.createElement("div");
+        bar.id = "consentBar";
+        bar.className = "consent-bar";
+        bar.setAttribute("role", "dialog");
+        bar.innerHTML = `<p>${esc(ATHR.t("نستخدم أدوات قياس إعلانية لنعرف أي إعلان وصّلك للمتجر. هل توافق على ذلك؟"))}</p><div><button type="button" class="btn btn-primary" data-consent="1">${esc(ATHR.t("أوافق"))}</button><button type="button" class="btn btn-ghost" data-consent="0">${esc(ATHR.t("لا، شكراً"))}</button></div>`;
+        document.body.appendChild(bar);
+        bar.addEventListener("click", (e) => {
+            const b = e.target.closest("[data-consent]");
+            if (!b) return;
+            storage.set(CONSENT_KEY, b.dataset.consent);
+            bar.remove();
+            if (b.dataset.consent === "1" && PX.route) { PX.lastUrl = ""; pixelRoute(PX.route); }
+        });
+    }
 
     function setupPixels() {
         if (PX.on) return;
         const t = C().tracking || {};
         const meta = ATHR.metaPixelId(t.meta_pixel);
         const tiktok = ATHR.tiktokPixelId(t.tiktok_pixel);
-        if ((!meta && !tiktok) || trackingOff()) return;
-        Object.assign(PX, { meta, tiktok, on: true });
+        const ga4 = ATHR.ga4Id(t.ga4_id);
+        const gtm = ATHR.gtmId(t.gtm_id);
+        if ((!meta && !tiktok && !ga4 && !gtm) || trackingOff()) return;
+        if (!consentOk()) { consentBar(); return; }
+        // إذا وُجد GTM نكتفي به (وGA4 يُضاف داخله) حتى لا يُحسب كل حدث مرتين
+        Object.assign(PX, { meta, tiktok, ga4: gtm ? "" : ga4, gtm, on: true });
         try {
+            window.dataLayer = window.dataLayer || [];
+            if (gtm) {
+                window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
+                const sc = document.createElement("script");
+                sc.async = true;
+                sc.src = `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(gtm)}`;
+                document.head.appendChild(sc);
+            } else if (ga4) {
+                window.gtag = function () { window.dataLayer.push(arguments); };
+                window.gtag("js", new Date());
+                window.gtag("config", ga4, { send_page_view: false });
+                const sc = document.createElement("script");
+                sc.async = true;
+                sc.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(ga4)}`;
+                document.head.appendChild(sc);
+            }
             if (meta) {
                 /* eslint-disable */
                 !function (f, b, e, v, n, tt, s) { if (f.fbq) return; n = f.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); }; if (!f._fbq) f._fbq = n; n.push = n; n.loaded = !0; n.version = "2.0"; n.queue = []; tt = b.createElement(e); tt.async = !0; tt.src = v; s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(tt, s); }(window, document, "script", "https://connect.facebook.net/en_US/fbevents.js");
@@ -3092,13 +3184,55 @@
                 if (eventId) window.ttq.track(event, data, { event_id: eventId });
                 else window.ttq.track(event, data);
             }
+            ecomSend(event, items, { value, eventId, extra });
         } catch (error) {
             console.warn("Pixel event failed:", error);
         }
     }
 
+    // GA4 / GTM: أحداث التجارة الإلكترونية بالريال العماني OMR
+    const GA_EVENTS = { ViewContent: "view_item", AddToCart: "add_to_cart", InitiateCheckout: "begin_checkout", Purchase: "purchase", Search: "search" };
+    function ecomSend(event, items, { value, eventId, extra = {} } = {}) {
+        const name = GA_EVENTS[event];
+        if (!name || (!PX.ga4 && !PX.gtm)) return;
+        const list = items.map((l) => ({ item_id: l.product.id, item_name: l.product.name, price: Number(l.product.price) || 0, quantity: Number(l.qty) || 1 }));
+        const params = name === "search" ? { search_term: extra.search_string || "" } : { currency: "OMR", value: Number(value !== undefined ? value : list.reduce((s0, i) => s0 + i.price * i.quantity, 0)) || 0, items: list };
+        if (name === "purchase") {
+            params.transaction_id = eventId;
+            if (extra.shipping !== undefined) params.shipping = extra.shipping;
+            if (extra.coupon) params.coupon = extra.coupon;
+        }
+        if (PX.ga4 && window.gtag) window.gtag("event", name, params);
+        if (PX.gtm) { window.dataLayer.push({ ecommerce: null }); window.dataLayer.push({ event: name, ecommerce: params }); }
+    }
+
+    // الشراء يُسجَّل مرة واحدة لكل رقم طلب (حتى لو تكرر التنفيذ أو أُعيد تحميل الصفحة)، وفقط للطلب المحفوظ فعلاً
+    function purchaseOnce(order, lines) {
+        if (!order || !order.order_no) return;
+        const sent = storage.get(PXSENT_KEY, []);
+        if (Array.isArray(sent) && sent.includes(order.order_no)) return;
+        storage.set(PXSENT_KEY, [...(Array.isArray(sent) ? sent : []), order.order_no].slice(-40));
+        pixelSend("Purchase", lines, { value: order.total, eventId: order.order_no, extra: { shipping: Number(order.delivery_price) || 0, coupon: order.coupon || "" } });
+        capiSend(order);
+    }
+
+    // Meta Conversions API: يمر عبر دالة خادم (المفتاح السري يبقى هناك ولا يظهر في المتصفح)
+    function capiSend(order) {
+        if (!PX.on || !PX.meta) return;
+        try {
+            const ck = (n) => ((document.cookie.match(new RegExp(`(?:^|; )${n}=([^;]*)`)) || [])[1] || "");
+            fetch(`${API.url}/functions/v1/meta-capi`, {
+                method: "POST",
+                headers: { apikey: API.key, Authorization: `Bearer ${API.key}`, "Content-Type": "application/json" },
+                body: JSON.stringify({ order_no: order.order_no, fbp: ck("_fbp"), fbc: ck("_fbc"), url: location.href.slice(0, 300) }),
+                keepalive: true
+            }).catch(() => {});
+        } catch { /* ignore */ }
+    }
+
     // زيارة صفحة + مشاهدة منتج / بحث / بدء الطلب (مرة لكل صفحة)
     function pixelRoute(route) {
+        PX.route = route;
         setupPixels();
         if (!PX.on) return;
         const url = location.pathname + location.search;
@@ -3107,6 +3241,8 @@
         try {
             if (PX.meta && window.fbq) window.fbq("track", "PageView");
             if (PX.tiktok && window.ttq) window.ttq.page();
+            if (PX.ga4 && window.gtag) window.gtag("event", "page_view", { page_location: location.href, page_title: document.title });
+            if (PX.gtm) window.dataLayer.push({ event: "athr_page_view", page_location: location.href, page_title: document.title });
         } catch { /* ignore */ }
         if (route.name === "product") {
             const p = findProduct(route.slug);
@@ -3121,6 +3257,7 @@
 
     function pixelAdd(id, qty = 1) {
         const p = productById(id);
+        if (p) adEvent("add", p.id);
         if (p) pixelSend("AddToCart", [{ product: p, qty }]);
     }
 

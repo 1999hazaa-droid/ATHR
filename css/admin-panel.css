@@ -1401,3 +1401,24 @@ html.theme-dark .wa .link-mini { color: #F1B7C0; }
 .seo-check{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:7px}
 .seo-check li{display:flex;gap:8px;line-height:1.6}
 .seo-steps{margin:6px 0;padding-inline-start:20px;line-height:1.8}
+
+/* ===== مركز التسويق والإعلانات ===== */
+.ads .ad-camp{border:1px solid var(--a-line,rgba(127,127,127,.25));border-radius:14px;padding:12px;margin:0 0 10px;display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+.ads .ad-camp-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ads .ad-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ads .ad-grid>span{display:flex;flex-direction:column;gap:2px;font-size:12px;opacity:.95;background:rgba(127,127,127,.08);border-radius:10px;padding:8px}
+.ads .ad-grid b{font-size:15px}
+.ads .ad-bar{display:block;height:5px;border-radius:4px;background:rgba(127,127,127,.2);overflow:hidden;margin-top:3px}
+.ads .ad-bar i{display:block;height:100%;background:var(--a-primary)}
+.ads .ad-actions{display:flex;gap:8px;flex-wrap:wrap}
+.ads .ad-link{display:flex;gap:8px;align-items:center;margin:10px 0}
+.ads .ad-link span{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.ads .ad-link code{word-break:break-all;font-size:11px;background:rgba(127,127,127,.12);padding:6px;border-radius:8px}
+.ads .pair{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.ads .hb-t.warn i{background:#d98a2b}
+.ad-products{max-height:200px;overflow:auto;border:1px solid rgba(127,127,127,.25);border-radius:10px;padding:6px}
+.ad-products .at-row{display:flex;gap:8px;align-items:center;padding:4px 2px}
+.ads,.ads .adm-card{min-width:0;max-width:100%}
+.ads .af,.ads .an-filters>*{min-width:0}
+.ads select,.ads input{max-width:100%;min-width:0}
+.ads .ad-link code{overflow-wrap:anywhere}

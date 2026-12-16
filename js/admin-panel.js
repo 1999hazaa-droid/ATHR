@@ -4114,6 +4114,21 @@
                     <li>أنشئ بكسل جديد واختر «تثبيت الكود يدوياً» (Manually install pixel code).</li>
                     <li>انسخ رقم البكسل (حروف وأرقام) أو الكود كاملاً والصقه هنا، ثم «نشر التغييرات».</li>
                 </ol></details>`)}
+            ${card(`Google Analytics 4 / Tag Manager ${status(ATHR.ga4Id(t.ga4_id) || ATHR.gtmId(t.gtm_id), (t.ga4_id || t.gtm_id))}`, `
+                <label class="af"><span>رقم GA4 (يبدأ بـ G-)</span><input class="ai" dir="ltr" data-pixel="ga4" value="${esc(t.ga4_id || "")}" placeholder="G-XXXXXXXXXX" autocomplete="off" spellcheck="false"></label>
+                <label class="af"><span>رقم Google Tag Manager (يبدأ بـ GTM-) <small class="adm-muted">اختياري</small></span><input class="ai" dir="ltr" data-pixel="gtm" value="${esc(t.gtm_id || "")}" placeholder="GTM-XXXXXXX" autocomplete="off" spellcheck="false"></label>
+                <small class="adm-muted">إن أدخلت الاثنين يُحمَّل Tag Manager فقط حتى لا تتكرر الأحداث؛ أضف GA4 داخله. الأحداث: page_view, view_item, add_to_cart, begin_checkout, purchase بالريال العُماني (OMR) ومعها رقم الطلب لمنع العدّ المكرر.</small>
+                <details class="howto"><summary>من أين أحصل على الرقم؟</summary><ol>
+                    <li>افتح <b dir="ltr">analytics.google.com</b> ← الإدارة ← «تدفقات البيانات» ← أضف تدفق ويب لموقعك.</li>
+                    <li>انسخ «معرّف القياس» (Measurement ID) الذي يبدأ بـ G-.</li>
+                    <li>الصقه هنا ثم «نشر التغييرات».</li>
+                </ol></details>`)}
+            ${card("موافقة التتبع والخصوصية", `
+                ${toggle("config.tracking.consent_required", "اطلب موافقة الزائر قبل تشغيل أدوات التتبع", { help: "يظهر شريط موافقة أسفل المتجر. لا يُحمَّل أي بكسل ولا يُرسل أي حدث قبل الموافقة. فعّله إن كان جمهورك أو إعلاناتك تحتاج ذلك." })}
+                <small class="adm-muted">لا تُرسل أسماء ولا أرقام هواتف العملاء لأي منصة إعلانات.</small>`)}
+            ${card("Meta Conversions API (من الخادم)", `
+                <p class="adm-muted">يرسل الشراء من خادمك لـ Meta بجانب البكسل ليقل ضياع التحويلات، ويُدمج بالبكسل برقم الطلب فلا يُحسب مرتين. بلا بيانات شخصية.</p>
+                <ol class="adm-muted"><li>في Meta Events Manager ← مجموعة البيانات ← الإعدادات ← أنشئ «رمز وصول» (Access Token).</li><li>في Supabase ← Edge Functions ← Secrets أضف سراً باسم <b dir="ltr">META_CAPI_TOKEN</b> بقيمة الرمز.</li><li>لا تضع الرمز في المتجر أو لوحة التحكم أبداً. حالة الربط تظهر في «الإعلانات ← التتبع والتحويلات».</li></ol>`)}
             ${card("ماذا يُرسل للمنصات؟", `
                 <ul class="px-events">
                     <li>👀 <b>زيارة صفحة</b> <small dir="ltr">PageView</small></li>
@@ -4141,12 +4156,14 @@
     function setPixel(input) {
         const kind = input.dataset.pixel;
         const raw = input.value;
-        const id = kind === "meta" ? ATHR.metaPixelId(raw) : ATHR.tiktokPixelId(raw);
-        setPath(`config.tracking.${kind === "meta" ? "meta_pixel" : "tiktok_pixel"}`, id || raw.trim());
+        const map = { meta: ["meta_pixel", ATHR.metaPixelId], tiktok: ["tiktok_pixel", ATHR.tiktokPixelId], ga4: ["ga4_id", ATHR.ga4Id], gtm: ["gtm_id", ATHR.gtmId] };
+        const [key, norm] = map[kind];
+        const id = norm(raw);
+        setPath(`config.tracking.${key}`, id || raw.trim());
         saveDraft();
         if (id && id !== raw.trim()) input.value = id;
         renderTab({ keepScroll: true });
-        if (raw.trim()) toast(id ? "✅ تم التعرّف على رقم البكسل. اضغط «نشر التغييرات»." : "الرقم غير صحيح. انسخه من جديد.");
+        if (raw.trim()) toast(id ? "✅ تم التعرّف على الرقم. اضغط «نشر التغييرات»." : "الرقم غير صحيح. انسخه من جديد.");
     }
 
     function tabContact() {
@@ -4451,6 +4468,14 @@
     async function onChange(e) {
         const t = e.target;
         if (t.dataset && t.dataset.costFor) { saveCost(t.dataset.costFor, t.value); return; }
+        if (adFormChange(t)) return;
+        if (t.id && /^(adFrom|adTo|adLinkCamp|adLinkTarget|adLinkContent)$/.test(t.id)) {
+            const D = adState();
+            if (t.id === "adFrom") D.from = t.value; else if (t.id === "adTo") D.to = t.value;
+            else { const L = D.link || (D.link = { id: "", target: "home", content: "" }); if (t.id === "adLinkCamp") L.id = t.value; else if (t.id === "adLinkTarget") L.target = t.value; else L.content = utmFix(t.value); }
+            renderAds();
+            return;
+        }
         if (t.id && /^an(Product|Cat|Status|Ch|From|To)$/.test(t.id)) {
             const S = anState();
             const k = { anProduct: "product", anCat: "cat", anStatus: "status", anCh: "ch", anFrom: "from", anTo: "to" }[t.id];
@@ -4652,6 +4677,7 @@
         }
 
         if (d.a && /^an-/.test(d.a) && await anClick(d)) return;
+        if (d.a && /^ad-/.test(d.a) && await adClick(d)) return;
         if (d.a && /^mk-/.test(d.a) && await mktClick(d)) return;
         if (d.a && /^(offer|cust)-/.test(d.a) && await customersClick(d)) return;
         if (d.custKind) {
@@ -4762,6 +4788,8 @@
         if (d.copyText) { ATHR.store.copyText(d.copyText, "نُسخ الرابط"); return; }
         if (d.book) { A.book = d.book; renderBook(); return; }
         if (d.offersDays !== undefined) { A.offersDays = Number(d.offersDays); renderTab({ keepScroll: true }); return; }
+        if (d.adP) { adState().p = d.adP; renderAds(); return; }
+        if (d.adPlat) { adState().plat = d.adPlat; renderAds(); return; }
         if (d.anP) { anState().p = d.anP; renderAnalytics(); return; }
         if (d.anG) { anState().gran = d.anG; renderAnalytics(); return; }
         if (d.dashP) { dashState().p = d.dashP; renderDash(); return; }
@@ -5238,6 +5266,8 @@
         const tr = c.tracking || {};
         if (String(tr.meta_pixel || "").trim() && !ATHR.metaPixelId(tr.meta_pixel)) add("ads", "رقم Meta Pixel غير صحيح: أرقام فقط (15–16 رقماً تقريباً).");
         if (String(tr.tiktok_pixel || "").trim() && !ATHR.tiktokPixelId(tr.tiktok_pixel)) add("ads", "رقم TikTok Pixel غير صحيح: حروف إنجليزية وأرقام فقط.");
+        if (String(tr.ga4_id || "").trim() && !ATHR.ga4Id(tr.ga4_id)) add("ads", "رقم GA4 غير صحيح: يبدأ بـ G- ثم حروف وأرقام.");
+        if (String(tr.gtm_id || "").trim() && !ATHR.gtmId(tr.gtm_id)) add("ads", "رقم Tag Manager غير صحيح: يبدأ بـ GTM- ثم حروف وأرقام.");
         if (!/[\p{L}]/u.test(String(c.name || ""))) add("look", "اكتب اسم المتجر (يظهر في جوجل ورسائل واتساب). لإخفائه من أعلى المتجر أوقف «إظهار اسم المتجر بجانب الشعار».");
         if (!ATHR.isValidWhatsapp(c.order.whatsapp)) add("order", "رقم واتساب غير صحيح.");
         if (!String(c.order.currency || "").trim()) add("order", "رمز العملة فارغ.");
@@ -5606,7 +5636,7 @@
 
     function renderBook() {
         const pending = A.reviews.filter((r) => r.status === "pending").length;
-        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
+        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["ads", "📢 الإعلانات"], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
         root().innerHTML = `
             <div class="adm-shell">
                 <header class="adm-top">
@@ -5654,6 +5684,7 @@
         else if (A.book === "stats") renderStats();
         else if (A.book === "dash") renderDash();
         else if (A.book === "an") renderAnalytics();
+        else if (A.book === "ads") renderAds();
         else if (A.book === "customers") renderCustomers();
         else if (["carts", "camp", "tpl", "mkt"].includes(A.book)) mkRender(A.book);
         else renderOrdersList();
@@ -6554,7 +6585,7 @@
 
     const AN_PERIODS = [["today", "اليوم"], ["7", "7 أيام"], ["30", "30 يوم"], ["90", "90 يوم"], ["month", "هذا الشهر"], ["prev", "الشهر السابق"], ["custom", "مخصص"]];
     const AN_STATUS = [["all", "كل الحالات"], ["new", "جديد"], ["preparing", "جاري التجهيز"], ["delivered", "تم التسليم"]];
-    const ORDER_COLS = "id,order_no,ordered_at,created_at,status,hidden,source,channel,customer_name,phone,country,governorate,wilaya,delivery_name,payment_name,payment_type,items,items_text,subtotal,discount,coupon_discount,delivery_price,total,campaign,gift,coupon,discount_label";
+    const ORDER_COLS = "id,order_no,ordered_at,created_at,status,hidden,source,channel,customer_name,phone,country,governorate,wilaya,delivery_name,payment_name,payment_type,items,items_text,subtotal,discount,coupon_discount,delivery_price,total,campaign,gift,coupon,discount_label,utm_source,utm_medium,utm_campaign,utm_content";
 
     function anState() {
         if (!A.an) A.an = { p: "30", from: "", to: "", product: "", cat: "", status: "all", ch: "all", gran: "day", orders: null, stats: null, loading: false, err: "", truncated: false, costs: {} };
@@ -7107,6 +7138,491 @@
             case "an-xlsx": anExport("xlsx"); return true;
             case "an-csv": anExport(d.anK); return true;
             case "an-pdf": anExport("pdf"); return true;
+            default: return false;
+        }
+    }
+
+    // =====================================================
+    // مركز التسويق والإعلانات
+    // - الإنفاق والنقرات والميزانية: أرقام تُدخلها أنت يدوياً (لا يوجد ربط API مع المنصات)
+    // - الطلبات والمبيعات: من طلبات المتجر الفعلية المنسوبة بروابط UTM
+    // - مشاهدات المنتجات والسلة: من أحداث المتجر لروابط الحملات المسجّلة
+    // =====================================================
+
+    const AD_PLAT = {
+        instagram: { n: "إنستغرام", i: "📸", s: "instagram", m: "paid_social" },
+        facebook: { n: "فيسبوك", i: "📘", s: "facebook", m: "paid_social" },
+        google: { n: "جوجل", i: "🔎", s: "google", m: "cpc" },
+        tiktok: { n: "تيك توك", i: "🎵", s: "tiktok", m: "paid_social" },
+        snapchat: { n: "سناب شات", i: "👻", s: "snapchat", m: "paid_social" },
+        other: { n: "أخرى", i: "📣", s: "other", m: "campaign" }
+    };
+    const AD_STATUS = { active: "نشطة", paused: "موقوفة", ended: "منتهية" };
+    // حدود التصنيف في تقرير المنتجات (تظهر للمدير في «كيف تُحسب؟»)
+    const AD_T = { roasGood: 2, minOrders: 3, minViews: 10, costShare: 0.2 };
+
+    function adState() {
+        if (!A.ad) A.ad = { p: "30", from: "", to: "", camps: null, stats: null, capi: null, loading: false, err: "", gran: "day", edit: null, link: null, plat: "all", capiStatus: null };
+        return A.ad;
+    }
+    async function adLoad() {
+        const D = adState();
+        if (D.loading) return;
+        D.loading = true;
+        D.err = "";
+        try {
+            const jobs = [];
+            if (!anState().orders) jobs.push(anLoad());
+            jobs.push((async () => {
+                const { data, error } = await sb.from("ad_campaigns").select("*").order("created_at", { ascending: false });
+                if (error) throw error;
+                D.camps = data || [];
+            })());
+            jobs.push((async () => {
+                const r = await anPaged(() => sb.from("ad_stats_daily").select("day,campaign,product_id,event,n").order("day", { ascending: false }), 1000, 20);
+                D.stats = r.rows;
+            })());
+            jobs.push((async () => {
+                const { data } = await sb.from("capi_sent").select("order_no,status,sent_at").order("sent_at", { ascending: false }).limit(500);
+                D.capi = data || [];
+            })().catch(() => { D.capi = []; }));
+            await Promise.all(jobs);
+        } catch (e) {
+            D.err = (e && e.message) || "تعذر التحميل";
+        }
+        D.loading = false;
+        if (A.view === "orders" && A.book === "ads") renderAds();
+    }
+    function adRange() {
+        const D = adState();
+        const saved = anState();
+        const keep = { p: saved.p, from: saved.from, to: saved.to };
+        saved.p = D.p; saved.from = D.from; saved.to = D.to;
+        const r = anRange();
+        Object.assign(saved, keep);
+        return r;
+    }
+    const adCode = (o) => String(o.utm_campaign || "").toLowerCase();
+    function adSpendIn(c, from, to) {
+        const sp = Number(c.spend) || 0;
+        if (!sp) return 0;
+        const s = c.start_date || muscatDay(new Date(c.created_at).getTime());
+        const e = c.end_date && c.end_date >= s ? c.end_date : s;
+        const total = dayDiff(s, e) + 1;
+        const a = s > from ? s : from, b = e < to ? e : to;
+        if (a > b) return 0;
+        return sp * ((dayDiff(a, b) + 1) / total);
+    }
+    function adOrdersOf(code, from, to) {
+        return (anState().orders || []).filter((o) => !o.hidden && adCode(o) === code && (!from || (anDay(o) >= from && anDay(o) <= to)));
+    }
+    const adSum = (list) => r3(list.reduce((s, o) => s + Number(o.total || 0), 0));
+
+    // مجموع فترة: كل الحملات (بعد فلتر المنصة)
+    function adPeriod(camps, from, to) {
+        const codes = new Set(camps.map((c) => c.utm_campaign));
+        const orders = (anState().orders || []).filter((o) => !o.hidden && codes.has(adCode(o)) && anDay(o) >= from && anDay(o) <= to);
+        const spend = r3(camps.reduce((s, c) => s + adSpendIn(c, from, to), 0));
+        const sales = adSum(orders);
+        const visits = (adState().stats || []).filter((r) => r.event === "visit" && !r.product_id && codes.has(r.campaign) && r.day >= from && r.day <= to).reduce((s, r) => s + r.n, 0);
+        const clicks = camps.reduce((s, c) => {
+            if (c.clicks === null || c.clicks === undefined) return s;
+            const sp = Number(c.spend) || 0;
+            const share = sp ? adSpendIn(c, from, to) / sp : 0;
+            return s + c.clicks * share;
+        }, 0);
+        return { orders, n: orders.length, spend, sales, visits, clicks: Math.round(clicks), cpa: orders.length ? r3(spend / orders.length) : null, roas: spend > 0 ? Math.round((sales / spend) * 100) / 100 : null, aov: orders.length ? r3(sales / orders.length) : null };
+    }
+
+    function adProductRows(camps, range) {
+        const codes = new Map(camps.map((c) => [c.utm_campaign, c]));
+        const rows = new Map();
+        const get = (id, name) => {
+            if (!rows.has(id)) rows.set(id, { id, name: name || "", qty: 0, rev: 0, orders: 0, view: 0, add: 0, checkout: 0, spend: 0 });
+            return rows.get(id);
+        };
+        const byCamp = new Map();
+        (anState().orders || []).forEach((o) => {
+            if (o.hidden || !codes.has(adCode(o)) || anDay(o) < range.from || anDay(o) > range.to) return;
+            (o.items || []).forEach((it) => {
+                if (!it.id) return;
+                const r = get(it.id, it.name);
+                r.qty += Number(it.qty) || 0;
+                r.rev += Number(it.total) || 0;
+                r.orders += 1;
+                const m = byCamp.get(adCode(o)) || new Map();
+                m.set(it.id, (m.get(it.id) || 0) + (Number(it.total) || 0));
+                byCamp.set(adCode(o), m);
+            });
+        });
+        (adState().stats || []).forEach((s) => {
+            if (!s.product_id || !codes.has(s.campaign) || s.day < range.from || s.day > range.to) return;
+            const p = anProducts().find((x) => x.id === s.product_id);
+            if (s.event === "view" || s.event === "add" || s.event === "checkout") get(s.product_id, p ? p.name : "")[s.event] += s.n;
+        });
+        // توزيع الإنفاق على المنتجات (تقدير): بالتساوي على المنتجات المستهدفة في الحملة، وإلا حسب حصة كل منتج من مبيعات الحملة
+        camps.forEach((c) => {
+            const sp = adSpendIn(c, range.from, range.to);
+            if (!sp) return;
+            const targets = (c.product_ids || []).filter(Boolean);
+            if (targets.length) { targets.forEach((id) => { const p = anProducts().find((x) => x.id === id); get(id, p ? p.name : "").spend += sp / targets.length; }); return; }
+            const m = byCamp.get(c.utm_campaign);
+            if (!m) return;
+            const tot = Array.from(m.values()).reduce((s, v) => s + v, 0);
+            if (tot > 0) m.forEach((v, id) => { get(id).spend += sp * (v / tot); });
+        });
+        const out = Array.from(rows.values()).map((r) => {
+            const p = anProducts().find((x) => x.id === r.id);
+            return { ...r, name: p ? p.name : r.name || "—", rev: r3(r.rev), spend: r3(r.spend), roas: r.spend > 0 ? Math.round((r.rev / r.spend) * 100) / 100 : null, stock: p ? ATHR.stockOf(p) : null };
+        });
+        return out.sort((a, b) => b.rev - a.rev);
+    }
+
+    // ---------- الواجهة ----------
+    function renderAds() {
+        const body = $("#ordersBody");
+        if (!body || A.book !== "ads") return;
+        const D = adState();
+        const loadErr = D.err || (!anState().orders && !anState().loading ? anState().err : "");
+        if (loadErr && (!D.camps || !D.stats || !anState().orders)) D.err = loadErr;
+        if (!D.camps || !D.stats || !anState().orders) {
+            body.innerHTML = D.err ? `<div class="adm-empty">${esc(D.err)} <button class="ab-mini" type="button" data-a="ad-reload">إعادة المحاولة</button></div>` : `<div class="adm-empty">جاري تحميل بيانات الإعلانات...</div>`;
+            if (!D.loading && !D.err) adLoad();
+            return;
+        }
+        if (!finState().loaded && !finState().loading) loadFinance().then(() => { if (A.book === "ads" && A.view === "orders") renderAds(); }).catch(() => {});
+        const range = adRange();
+        const camps = D.camps.filter((c) => D.plat === "all" || c.platform === D.plat);
+        const cur = adPeriod(camps, range.from, range.to);
+        const prev = adPeriod(camps, range.pFrom, range.pTo);
+        const rows = adProductRows(camps, range);
+        const kpi = (label, val, extra = "", cls = "") => `<div class="dash-k ${cls}"><small>${label}</small><b>${val}</b>${extra}</div>`;
+        const dlt = (c, p) => (c === null || p === null ? "" : dashDelta(c, p));
+        const rangeText = range.len === 1 ? dayLabel(range.from) : `${dayLabel(range.from)} ← ${dayLabel(range.to)}`;
+        const fin = dashExpenses(range) || [];
+        const finAds = r3(fin.filter((x) => x.c === "ads").reduce((s, x) => s + Number(x.a || 0), 0));
+        const convBase = cur.visits > 0 ? { v: cur.visits, l: "زيارات الحملات المسجّلة في المتجر" } : cur.clicks > 0 ? { v: cur.clicks, l: "نقرات أدخلتها يدوياً" } : null;
+        const conv = convBase && cur.n <= convBase.v ? `${Math.round((cur.n / convBase.v) * 1000) / 10}%` : NA;
+        const known = new Set(D.camps.map((c) => c.utm_campaign));
+        const stray = {};
+        (anState().orders || []).forEach((o) => { if (!o.hidden && (o.utm_campaign || o.utm_source) && !known.has(adCode(o)) && anDay(o) >= range.from && anDay(o) <= range.to) { const k = o.utm_campaign || `(${o.utm_source})`; stray[k] = (stray[k] || 0) + 1; } });
+        const costOk = cur.orders.length && cur.orders.every((o) => (o.items || []).every((it) => anCost(it.id) !== null));
+        let profitAfter = null;
+        if (costOk && cur.n) profitAfter = r3(cur.orders.reduce((s, o) => s + (o.items || []).reduce((t2, it) => t2 + (Number(it.total || 0) - anCost(it.id) * (Number(it.qty) || 0)), 0), 0) - cur.spend);
+        const platBtn = [["all", "كل المنصات"], ...Object.entries(AD_PLAT).map(([k, v]) => [k, v.n])];
+        const tbl = (head, bodyRows) => `<div class="an-scroll"><table class="adm-table an-table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+
+        // رسوم
+        const perCamp = camps.map((c) => { const os = adOrdersOf(c.utm_campaign); return { c, n: os.length, sales: adSum(os), spend: Number(c.spend) || 0 }; });
+        const spendVsSales = perCamp.filter((x) => x.spend > 0 || x.sales > 0);
+        const platAgg = Object.keys(AD_PLAT).map((k) => { const cs = perCamp.filter((x) => x.c.platform === k); const sp = cs.reduce((s, x) => s + x.spend, 0), n = cs.reduce((s, x) => s + x.n, 0); return { k, sp, n, cpa: n && sp ? r3(sp / n) : null }; }).filter((x) => x.cpa !== null);
+        const step = range.len > 62 ? 7 : 1;
+        const dailyOrders = adOrdersAll(camps, range.from, range.to);
+        const cnt = Math.ceil(range.len / step);
+        const sArr = new Array(cnt).fill(0);
+        dailyOrders.forEach((o) => { const i = Math.floor(dayDiff(range.from, anDay(o)) / step); if (i >= 0 && i < cnt) sArr[i] += Number(o.total || 0); });
+        const months = new Map();
+        camps.forEach((c) => {
+            const s0 = c.start_date || muscatDay(new Date(c.created_at).getTime());
+            const e0 = c.end_date && c.end_date >= s0 ? c.end_date : s0;
+            for (let m = s0.slice(0, 7); m <= e0.slice(0, 7); m = addMonths(m, 1)) { const x = months.get(m) || { m, spend: 0, sales: 0, n: 0 }; x.spend += adSpendIn(c, `${m}-01`, dayAdd(`${addMonths(m, 1)}-01`, -1)); months.set(m, x); }
+        });
+        (anState().orders || []).forEach((o) => { if (o.hidden || !known.has(adCode(o)) || !camps.some((c) => c.utm_campaign === adCode(o))) return; const m = anDay(o).slice(0, 7); const x = months.get(m) || { m, spend: 0, sales: 0, n: 0 }; x.sales += Number(o.total || 0); x.n += 1; months.set(m, x); });
+        const monthRows = Array.from(months.values()).sort((a, b) => (a.m < b.m ? 1 : -1)).slice(0, 12);
+        const best = rows.filter((r) => r.rev > 0).slice(0, 6);
+        const top = rows.filter((r) => r.roas !== null && r.orders > 0).sort((a, b) => b.roas - a.roas).slice(0, 6);
+        const totalSpend = rows.reduce((s, r) => s + r.spend, 0);
+        const costly = rows.filter((r) => r.spend > 0 && totalSpend > 0 && r.spend / totalSpend >= AD_T.costShare && (r.roas === null || r.roas < 1)).sort((a, b) => b.spend - a.spend);
+        const noBuy = rows.filter((r) => r.view >= AD_T.minViews && r.orders === 0).sort((a, b) => b.view - a.view);
+        const scale = rows.filter((r) => r.roas !== null && r.roas >= AD_T.roasGood && r.orders >= AD_T.minOrders && (r.stock === null || r.stock > 0)).sort((a, b) => b.roas - a.roas);
+        const hasEvents = (D.stats || []).some((s) => s.product_id);
+        const list = (items, fmt) => items.length ? `<ul class="dash-list">${items.slice(0, 8).map((r) => `<li><span>${esc(r.name)}</span><b>${fmt(r)}</b></li>`).join("")}</ul>` : `<p class="adm-muted">لا توجد منتجات تنطبق.</p>`;
+
+        body.innerHTML = `
+        <div class="dash an ads">
+            <div class="seg dash-periods" role="group" aria-label="الفترة">${AN_PERIODS.map(([v, l]) => `<button type="button" data-ad-p="${v}" aria-pressed="${D.p === v}">${l}</button>`).join("")}</div>
+            ${D.p === "custom" ? `<div class="dash-custom"><label class="af"><span>من</span><input class="ai" type="date" id="adFrom" value="${range.from}" max="${muscatDay()}"></label><label class="af"><span>إلى</span><input class="ai" type="date" id="adTo" value="${range.to}" max="${muscatDay()}"></label></div>` : ""}
+            <div class="seg" role="group" aria-label="المنصة">${platBtn.map(([v, l]) => `<button type="button" data-ad-plat="${v}" aria-pressed="${D.plat === v}">${l}</button>`).join("")}</div>
+            <div class="an-export"><button class="ab ab-soft ab-sm" type="button" data-a="ad-xlsx">⬇️ Excel</button><button class="ab ab-soft ab-sm" type="button" data-a="ad-csv" data-ad-k="campaigns">CSV الحملات</button><button class="ab ab-soft ab-sm" type="button" data-a="ad-csv" data-ad-k="products">CSV المنتجات</button><button class="ab ab-soft ab-sm" type="button" data-a="ad-pdf">🖨️ PDF</button></div>
+            <p class="adm-muted dash-range">الفترة: <b>${rangeText}</b> · تُقارن بـ ${dayLabel(range.pFrom)} ← ${dayLabel(range.pTo)} · ${camps.length} حملة</p>
+            <p class="adm-note"><b>مصدر الأرقام:</b> الإنفاق والنقرات والميزانية ✍️ مُدخلة يدوياً (لا يوجد ربط مباشر مع إنستغرام أو جوجل أو تيك توك). الطلبات والمبيعات 🟢 من طلبات المتجر الفعلية المنسوبة عبر روابط UTM. ROAS ليس ربحاً صافياً. الطلبات المخفية (الملغاة) مستبعدة، ولا توجد حالة «مسترجع» في النظام.</p>
+
+            <section class="adm-card"><h2>📊 لوحة التسويق</h2><div class="dash-grid">
+                ${kpi("الإنفاق الإعلاني ✍️", money(cur.spend), dlt(cur.spend, prev.spend), "main")}
+                ${kpi("طلبات الحملات 🟢", cur.n, dlt(cur.n, prev.n))}
+                ${kpi("مبيعات الحملات 🟢", money(cur.sales), dlt(cur.sales, prev.sales))}
+                ${kpi("تكلفة الطلب CPA", cur.cpa === null ? NA : money(cur.cpa), cur.cpa === null ? "" : dlt(cur.cpa, prev.cpa))}
+                ${kpi("العائد ROAS", cur.roas === null ? NA : `${cur.roas}×`, `<small class="dash-d">${cur.roas === null ? "يحتاج إنفاقاً مسجّلاً" : "مبيعات ÷ إنفاق (ليس ربحاً)"}</small>`)}
+                ${kpi("معدل التحويل", conv, `<small class="dash-d">${convBase ? `طلبات ÷ ${convBase.l}` : "لا توجد زيارات حملات أو نقرات مسجّلة"}</small>`)}
+                ${kpi("متوسط قيمة الطلب", cur.aov === null ? NA : money(cur.aov), cur.aov === null ? "" : dlt(cur.aov, prev.aov))}
+                ${kpi("الربح بعد الإعلان", profitAfter === null ? NA : money(profitAfter), `<small class="dash-d">${profitAfter === null ? "يحتاج تكلفة كل منتجات الطلبات" : "مبيعات − تكلفة المنتجات − إنفاق"}</small>`)}
+            </div>
+            ${finAds ? `<p class="adm-muted">مصاريف «إعلانات» في الدفتر المالي لنفس الفترة: ${money(finAds)} (تُسجَّل هناك بشكل مستقل، ولا تُجمع هنا حتى لا تتكرر).</p>` : ""}
+            ${Object.keys(stray).length ? `<p class="adm-note-warn">طلبات بروابط UTM لحملات غير مسجّلة: ${Object.entries(stray).map(([k, n]) => `${esc(k)} (${n})`).join("، ")}. سجّلها كحملة ليُحسب أداؤها.</p>` : ""}</section>
+
+            <section class="adm-card"><div class="adm-card-head"><h2>📣 الحملات</h2><button class="ab ab-primary ab-sm" type="button" data-a="ad-new">+ حملة</button></div>
+                ${camps.length ? camps.map((c) => adCampCard(c)).join("") : `<p class="adm-muted">لا توجد حملات. أضف حملتك الأولى وانسخ رابطها لتبدأ تتبّع الطلبات.</p>`}</section>
+
+            <section class="adm-card"><h2>📈 الطلبات والمبيعات اليومية (من الحملات)</h2>
+                ${anBars(sArr, new Array(cnt).fill(0), range.from, step, "sales")}<p class="adm-muted">${step === 7 ? "كل عمود أسبوع. " : ""}مبيعات الطلبات المنسوبة للحملات حسب يوم الطلب.</p></section>
+            <section class="adm-card"><h2>💸 الإنفاق مقابل المبيعات (كل حملة، كامل عمرها)</h2>
+                ${spendVsSales.length ? `<div class="hb-list">${spendVsSales.map((x) => { const mx = Math.max(...spendVsSales.map((y) => Math.max(y.spend, y.sales)), 0.001); return `<div class="pair"><b>${esc(x.c.name)}</b><div class="hb"><span class="hb-l">إنفاق</span><span class="hb-t warn"><i style="width:${Math.max(2, Math.round((x.spend / mx) * 100))}%"></i></span><b>${money(x.spend)}</b></div><div class="hb"><span class="hb-l">مبيعات</span><span class="hb-t"><i style="width:${Math.max(2, Math.round((x.sales / mx) * 100))}%"></i></span><b>${money(x.sales)}</b></div></div>`; }).join("")}</div>` : `<p class="adm-muted">لا توجد بيانات.</p>`}</section>
+            <section class="adm-card"><h2>🏷️ تكلفة الطلب بين المنصات</h2>${platAgg.length ? anHBars(platAgg.map((x) => ({ l: AD_PLAT[x.k].n, v: x.cpa })), (v) => money(v)) : `<p class="adm-muted">تظهر عند وجود إنفاق وطلبات منسوبة لمنصة.</p>`}</section>
+            <section class="adm-card"><h2>🗓️ الأداء الشهري</h2>${monthRows.length ? tbl(["الشهر", "إنفاق", "مبيعات", "طلبات", "ROAS", "CPA"], monthRows.map((x) => `<tr><td>${x.m}</td><td>${money(r3(x.spend))}</td><td>${money(r3(x.sales))}</td><td>${x.n}</td><td>${x.spend > 0 ? `${Math.round((x.sales / x.spend) * 100) / 100}×` : NA}</td><td>${x.n && x.spend > 0 ? money(r3(x.spend / x.n)) : NA}</td></tr>`).join("")) : `<p class="adm-muted">لا توجد بيانات.</p>`}
+                <p class="adm-muted">الإنفاق يُوزَّع بالتساوي على أيام الحملة (تقدير) لأنك تُدخله كمجموع.</p></section>
+            <section class="adm-card"><h2>🎯 معدل التحويل لكل حملة</h2>${(() => { const items = camps.map((c) => { const v = (D.stats || []).filter((r) => r.campaign === c.utm_campaign && r.event === "visit" && !r.product_id).reduce((s, r) => s + r.n, 0); const n = adOrdersOf(c.utm_campaign).length; return v > 0 && n <= v ? { l: c.name, v: Math.round((n / v) * 1000) / 10 } : null; }).filter(Boolean); return items.length ? anHBars(items, (v) => `${v}%`) : `<p class="adm-muted">تظهر بعد تسجيل زيارات من روابط الحملات (تُسجَّل ابتداءً من إضافة الحملة).</p>`; })()}</section>
+
+            <section class="adm-card"><h2>🛍️ أداء المنتجات إعلانياً</h2>
+                ${hasEvents ? "" : `<p class="adm-note">مشاهدات المنتجات وإضافات السلة من الإعلانات تبدأ بالتسجيل بعد إنشاء حملة واستخدام رابطها. لذلك قوائم «زيارات دون شراء» فارغة حالياً.</p>`}
+                <div class="an-lists">
+                    <div><h3 class="dash-h3">الأعلى مبيعاً من الإعلانات</h3>${list(best, (r) => money(r.rev))}</div>
+                    <div><h3 class="dash-h3">الأعلى عائداً (ROAS)</h3>${list(top, (r) => `${r.roas}×`)}</div>
+                    <div><h3 class="dash-h3">تكلفة إعلان مرتفعة وعائد ضعيف</h3>${list(costly, (r) => `${money(r.spend)} · ${r.roas === null ? "بلا مبيعات" : `${r.roas}×`}`)}</div>
+                    <div><h3 class="dash-h3">زيارات دون شراء</h3>${list(noBuy, (r) => `${r.view} مشاهدة`)}</div>
+                    <div><h3 class="dash-h3">مناسبة لزيادة الميزانية</h3>${list(scale, (r) => `${r.roas}× · ${r.orders} طلب`)}</div>
+                </div>
+                ${rows.length ? tbl(["المنتج", "طلبات", "قطع", "مبيعات", "إنفاق موزّع", "ROAS", "مشاهدة", "سلة", "بدء طلب"], rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.orders}</td><td>${r.qty}</td><td>${money(r.rev)}</td><td>${r.spend ? money(r.spend) : NA}</td><td>${r.roas === null ? NA : `${r.roas}×`}</td><td>${r.view}</td><td>${r.add}</td><td>${r.checkout}</td></tr>`).join("")) : `<p class="adm-muted">لا توجد مبيعات أو أحداث منتجات من حملات في هذه الفترة.</p>`}
+                <p class="adm-muted">الإنفاق الموزّع تقدير: بالتساوي على المنتجات المستهدفة في الحملة، وإن لم تحدد منتجات فحسب حصة كل منتج من مبيعاتها. القوائم مؤشرات وليست ضماناً.</p></section>
+
+            <section class="adm-card"><h2>🔗 مولّد روابط الحملات (UTM)</h2>${adLinkBox()}</section>
+            <section class="adm-card"><h2>🧪 التتبع والتحويلات</h2>${adTrackingBox(range)}</section>
+
+            <section class="adm-card"><details><summary><b>كيف تُحسب المؤشرات؟</b></summary><ul class="an-how">
+                <li><b>الإنفاق:</b> ما أدخلته للحملة. يُوزَّع بالتساوي على أيام الحملة عند حساب فترة معيّنة. حملة بلا تاريخ نهاية تُحتسب كاملةً يوم بدايتها.</li>
+                <li><b>الطلبات والمبيعات:</b> طلبات المتجر الفعلية (غير المخفية) التي يطابق <code dir="ltr">utm_campaign</code> فيها حملة مسجّلة. المبيعات = إجمالي الطلب بعد الخصم وشامل التوصيل.</li>
+                <li><b>CPA:</b> الإنفاق ÷ الطلبات. <b>ROAS:</b> المبيعات ÷ الإنفاق، وهو ليس ربحاً صافياً.</li>
+                <li><b>معدل التحويل:</b> الطلبات ÷ زيارات الحملة المسجّلة في المتجر، وإن لم توجد فمن النقرات التي أدخلتها. تُعرض «غير متوفر» إن لم يوجد أيٌّ منهما.</li>
+                <li><b>الربح بعد الإعلان:</b> يظهر فقط إذا كانت تكلفة كل منتجات الطلبات مُدخلة: المبيعات − التكاليف − الإنفاق.</li>
+                <li><b>التصنيفات:</b> «مناسب لزيادة الميزانية» = ROAS ≥ ${AD_T.roasGood} و${AD_T.minOrders} طلبات على الأقل والمنتج متوفر. «زيارات دون شراء» = ${AD_T.minViews} مشاهدات فأكثر بلا طلب. «تكلفة مرتفعة» = ≥ ${AD_T.costShare * 100}% من الإنفاق الموزّع وROAS أقل من 1.</li>
+            </ul></details></section>
+        </div>`;
+    }
+
+    function adOrdersAll(camps, from, to) {
+        const codes = new Set(camps.map((c) => c.utm_campaign));
+        return (anState().orders || []).filter((o) => !o.hidden && codes.has(adCode(o)) && anDay(o) >= from && anDay(o) <= to);
+    }
+
+    function adCampCard(c) {
+        const os = adOrdersOf(c.utm_campaign);
+        const sales = adSum(os);
+        const sp = Number(c.spend) || 0;
+        const stats = (adState().stats || []).filter((r) => r.campaign === c.utm_campaign);
+        const ev = (e) => stats.filter((r) => r.event === e && !r.product_id).reduce((s, r) => s + r.n, 0);
+        const pl = AD_PLAT[c.platform] || AD_PLAT.other;
+        const used = c.budget > 0 ? Math.min(100, Math.round((sp / c.budget) * 100)) : null;
+        const targets = (c.product_ids || []).map((id) => (anProducts().find((p) => p.id === id) || {}).name).filter(Boolean);
+        const cpc = c.clicks && sp ? money(r3(sp / c.clicks)) : NA;
+        return `<div class="ad-camp">
+            <div class="ad-camp-top"><b>${pl.i} ${esc(c.name)}</b><span class="tag ${c.status === "active" ? "ok" : ""}">${AD_STATUS[c.status] || c.status}</span></div>
+            <small class="adm-muted">${pl.n} · ${c.start_date ? dayLabel(c.start_date) : "—"} ← ${c.end_date ? dayLabel(c.end_date) : "—"} · <span dir="ltr">${esc(c.utm_campaign)}</span></small>
+            <div class="ad-grid">
+                <span>ميزانية ✍️<b>${c.budget ? money(c.budget) : NA}</b></span><span>إنفاق فعلي ✍️<b>${money(sp)}</b>${used !== null ? `<i class="ad-bar"><i style="width:${used}%"></i></i>` : ""}</span>
+                <span>نقرات ✍️<b>${c.clicks === null || c.clicks === undefined ? NA : c.clicks}</b></span><span>تكلفة النقرة<b>${cpc}</b></span>
+                <span>طلبات المتجر 🟢<b>${os.length}</b></span><span>مبيعات 🟢<b>${money(sales)}</b></span>
+                <span>تكلفة الحصول على العميل CPA<b>${os.length && sp ? money(r3(sp / os.length)) : NA}</b></span><span>ROAS<b>${sp > 0 ? `${Math.round((sales / sp) * 100) / 100}×` : NA}</b></span>
+                <span>زيارات مسجّلة 🟢<b>${ev("visit")}</b></span><span>أضافوا للسلة 🟢<b>${ev("add")}</b></span>
+            </div>
+            ${c.platform_orders !== null && c.platform_orders !== undefined ? `<small class="adm-muted">تقرير المنصة ✍️ (يدوي): ${c.platform_orders} طلب${c.platform_sales !== null && c.platform_sales !== undefined ? ` · ${money(c.platform_sales)}` : ""} — لا يُستخدم في الحساب، للمقارنة فقط.</small>` : ""}
+            ${targets.length ? `<small class="adm-muted">المنتجات المستهدفة: ${esc(targets.slice(0, 5).join("، "))}${targets.length > 5 ? ` و${targets.length - 5}` : ""}</small>` : ""}
+            <div class="ad-actions"><button class="ab ab-soft ab-sm" type="button" data-a="ad-link" data-ad-id="${esc(c.id)}">🔗 الرابط</button><button class="ab ab-soft ab-sm" type="button" data-a="ad-edit" data-ad-id="${esc(c.id)}">✏️ تعديل</button><button class="ab ab-ghost ab-sm" type="button" data-a="ad-del" data-ad-id="${esc(c.id)}">حذف</button></div>
+        </div>`;
+    }
+
+    function adUrl(c, path, content) {
+        const u = new URL(path || ATHR.url.home(), location.origin);
+        u.searchParams.set("utm_source", c.utm_source || (AD_PLAT[c.platform] || AD_PLAT.other).s);
+        u.searchParams.set("utm_medium", c.utm_medium || (AD_PLAT[c.platform] || AD_PLAT.other).m);
+        u.searchParams.set("utm_campaign", c.utm_campaign);
+        const x = content !== undefined ? content : c.utm_content;
+        if (x) u.searchParams.set("utm_content", x);
+        return u.href;
+    }
+    function adLinkBox() {
+        const D = adState();
+        const camps = D.camps || [];
+        if (!camps.length) return `<p class="adm-muted">أضف حملة أولاً ثم ولّد رابطها.</p>`;
+        const L = D.link || (D.link = { id: camps[0].id, target: "home", content: "" });
+        const c = camps.find((x) => x.id === L.id) || camps[0];
+        const path = L.target === "home" ? ATHR.url.home() : L.target.startsWith("p:") ? ATHR.url.product(anProducts().find((p) => p.id === L.target.slice(2)) || {}) : ATHR.url.category(anCats().find((k) => k.id === L.target.slice(2)) || {});
+        const url = adUrl(c, path, L.content);
+        return `<div class="an-filters">
+            <label class="af"><span>الحملة</span><select class="ai sm" id="adLinkCamp">${camps.map((x) => `<option value="${esc(x.id)}"${x.id === c.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+            <label class="af"><span>الوجهة</span><select class="ai sm" id="adLinkTarget"><option value="home">الصفحة الرئيسية</option><optgroup label="الأقسام">${anCats().map((k) => `<option value="c:${esc(k.id)}"${L.target === `c:${k.id}` ? " selected" : ""}>${esc(k.name)}</option>`).join("")}</optgroup><optgroup label="المنتجات">${anProducts().filter((p) => p.is_visible !== false).map((p) => `<option value="p:${esc(p.id)}"${L.target === `p:${p.id}` ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup></select></label>
+            <label class="af"><span>نوع المحتوى (utm_content)</span><input class="ai sm" id="adLinkContent" dir="ltr" value="${esc(L.content)}" placeholder="مثال: reel1 أو story-offer"></label></div>
+        <div class="ad-link"><span><b>الرابط</b><code dir="ltr">${esc(url)}</code></span><button class="ab ab-soft ab-sm" type="button" data-copy-text="${esc(url)}">نسخ</button></div>
+        <p class="adm-muted">الأجزاء: المصدر <b dir="ltr">${esc(c.utm_source || "-")}</b> · الوسيط <b dir="ltr">${esc(c.utm_medium || "-")}</b> · الحملة <b dir="ltr">${esc(c.utm_campaign)}</b>. المتجر يحفظها 7 أيام ويربطها بأي طلب.</p>`;
+    }
+
+    function adTrackingBox(range) {
+        const D = adState();
+        const t = cfg().tracking || {};
+        const st = (ok, on = "مفعّل", off = "غير مفعّل") => `<span class="tag ${ok ? "ok" : ""}">${ok ? `✅ ${on}` : off}</span>`;
+        const meta = ATHR.metaPixelId(t.meta_pixel), tt = ATHR.tiktokPixelId(t.tiktok_pixel), ga = ATHR.ga4Id(t.ga4_id), gtm = ATHR.gtmId(t.gtm_id);
+        if (D.capiStatus === null) {
+            D.capiStatus = "جاري الفحص...";
+            fetch(`${window.ATHR_SUPABASE_URL}/functions/v1/meta-capi`, { method: "POST", headers: { "Content-Type": "application/json", apikey: window.ATHR_SUPABASE_PUBLISHABLE_KEY }, body: JSON.stringify({ status: true }) })
+                .then((r) => r.json()).then((j) => { D.capiStatus = j && j.configured ? "on" : "off"; }).catch(() => { D.capiStatus = "err"; })
+                .finally(() => { if (A.book === "ads" && A.view === "orders") renderAds(); });
+        }
+        const web = (anState().orders || []).filter((o) => !o.hidden && o.source === "web" && anDay(o) >= range.from && anDay(o) <= range.to);
+        const tagged = web.filter((o) => o.utm_campaign || o.utm_source);
+        const dup = (() => { const seen = new Set(); let d = 0; (anState().orders || []).forEach((o) => { if (seen.has(o.order_no)) d++; seen.add(o.order_no); }); return d; })();
+        const capi = D.capi || [];
+        const capiSent = capi.filter((x) => x.status === "sent").length, capiFail = capi.filter((x) => /^failed/.test(x.status)).length;
+        return `<ul class="seo-check">
+            <li><span aria-hidden="true">${meta ? "✅" : "⚪"}</span><span>Meta Pixel ${st(meta)} ${meta ? `<small class="adm-muted" dir="ltr">${esc(meta)}</small>` : ""}</span></li>
+            <li><span aria-hidden="true">${tt ? "✅" : "⚪"}</span><span>TikTok Pixel ${st(tt)}</span></li>
+            <li><span aria-hidden="true">${ga || gtm ? "✅" : "⚪"}</span><span>Google Analytics 4 ${st(Boolean(ga), "مفعّل", "غير مفعّل")} · Tag Manager ${st(Boolean(gtm))}${ga && gtm ? ` <small class="adm-muted">يُستعمل GTM فقط حتى لا تتكرر الأحداث؛ أضف GA4 داخله</small>` : ""}</span></li>
+            <li><span aria-hidden="true">${D.capiStatus === "on" ? "✅" : "⚪"}</span><span>Meta Conversions API ${D.capiStatus === "on" ? st(true, "جاهز (السر مضاف)") : D.capiStatus === "off" ? `<span class="tag warn">غير مفعّل: أضف السر META_CAPI_TOKEN</span>` : D.capiStatus === "err" ? `<span class="tag warn">تعذر الفحص</span>` : `<small class="adm-muted">${esc(D.capiStatus)}</small>`}</span></li>
+            <li><span aria-hidden="true">${t.consent_required ? "✅" : "⚪"}</span><span>موافقة التتبع ${st(Boolean(t.consent_required), "مطلوبة قبل تحميل الأدوات", "غير مطلوبة")}</span></li>
+        </ul>
+        <div class="an-lists"><div><h3 class="dash-h3">فحص دقة التسجيل (الفترة)</h3><ul class="dash-list">
+            <li><span>طلبات المتجر</span><b>${web.length}</b></li><li><span>منها بروابط UTM</span><b>${tagged.length}</b></li>
+            <li><span>أرقام طلبات مكررة</span><b>${dup}</b></li>
+            <li><span>أُرسلت لـ Meta (CAPI) / فشلت</span><b>${capiSent} / ${capiFail}</b></li></ul></div>
+        <div><h3 class="dash-h3">كيف نمنع التكرار؟</h3><p class="adm-muted">الشراء يُرسل مرة واحدة لكل رقم طلب (يُحفظ على جهاز الزائر)، وفقط بعد حفظ الطلب فعلاً، ولا يُرسل عند إعادة تحميل صفحة التأكيد. Meta تستعمل رقم الطلب لدمج حدث المتصفح مع CAPI بدل عدّه مرتين، والخادم يمنع إرسال الطلب مرتين. زياراتك من جهاز المدير لا تُسجَّل.</p></div></div>
+        <p class="adm-muted">إعدادات الأرقام (GA4/GTM/البكسل/الموافقة) في لوحة التحكم ← «الإعلانات». مفتاح CAPI السري يُضاف في Supabase ← Edge Functions ← Secrets باسم <code dir="ltr">META_CAPI_TOKEN</code>، ولا يُكتب في المتجر أبداً.</p>`;
+    }
+
+    // ---------- نموذج الحملة ----------
+    function adSlug(name) {
+        const s = String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+        return s || `camp-${muscatDay().replace(/-/g, "").slice(2)}-${Math.random().toString(36).slice(2, 5)}`;
+    }
+    function openAdForm(c) {
+        const D = adState();
+        const e = D.edit = c ? { ...c, product_ids: [...(c.product_ids || [])] } : { id: "", name: "", platform: "instagram", status: "active", start_date: muscatDay(), end_date: "", budget: "", spend: "", clicks: "", impressions: "", platform_orders: "", platform_sales: "", product_ids: [], utm_source: "instagram", utm_medium: "paid_social", utm_campaign: "", utm_content: "", notes: "" };
+        const v = (x) => (x === null || x === undefined ? "" : x);
+        openOrderSheet(`${offerSheetHead(c ? "✏️ تعديل الحملة" : "➕ حملة جديدة")}
+            <div class="af-stack">
+                <p class="adm-note">كل الأرقام هنا ✍️ تُدخلها أنت من لوحة المنصة. الطلبات والمبيعات تُحسب تلقائياً من المتجر عبر رابط الحملة.</p>
+                <label class="af"><span>اسم الحملة</span><input class="ai" id="adf-name" maxlength="120" value="${esc(e.name)}" placeholder="مثال: عرض العيد - ريلز"></label>
+                <div class="two"><label class="af"><span>المنصة</span><select class="ai" id="adf-platform">${Object.entries(AD_PLAT).map(([k, p]) => `<option value="${k}"${e.platform === k ? " selected" : ""}>${p.i} ${p.n}</option>`).join("")}</select></label>
+                <label class="af"><span>الحالة</span><select class="ai" id="adf-status">${Object.entries(AD_STATUS).map(([k, n]) => `<option value="${k}"${e.status === k ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
+                <div class="two"><label class="af"><span>تاريخ البداية</span><input class="ai" type="date" id="adf-start" value="${esc(v(e.start_date))}"></label><label class="af"><span>تاريخ النهاية</span><input class="ai" type="date" id="adf-end" value="${esc(v(e.end_date))}"></label></div>
+                <div class="two"><label class="af"><span>الميزانية (ر.ع)</span><input class="ai" type="number" inputmode="decimal" step="0.001" min="0" id="adf-budget" value="${esc(v(e.budget))}"></label><label class="af"><span>الإنفاق الفعلي (ر.ع)</span><input class="ai" type="number" inputmode="decimal" step="0.001" min="0" id="adf-spend" value="${esc(v(e.spend))}"></label></div>
+                <div class="two"><label class="af"><span>النقرات</span><input class="ai" type="number" inputmode="numeric" min="0" id="adf-clicks" value="${esc(v(e.clicks))}"></label><label class="af"><span>مرات الظهور</span><input class="ai" type="number" inputmode="numeric" min="0" id="adf-impr" value="${esc(v(e.impressions))}"></label></div>
+                <div class="two"><label class="af"><span>طلبات تقرير المنصة (اختياري)</span><input class="ai" type="number" inputmode="numeric" min="0" id="adf-porders" value="${esc(v(e.platform_orders))}"></label><label class="af"><span>مبيعات تقرير المنصة (اختياري)</span><input class="ai" type="number" inputmode="decimal" step="0.001" min="0" id="adf-psales" value="${esc(v(e.platform_sales))}"></label></div>
+                <details class="howto" open><summary>رابط التتبع (UTM)</summary>
+                    <label class="af"><span>اسم الحملة في الرابط (إنجليزي صغير بلا مسافات)</span><input class="ai" dir="ltr" id="adf-camp" value="${esc(e.utm_campaign)}" placeholder="eid-offer"></label>
+                    <div class="two"><label class="af"><span>المصدر</span><input class="ai" dir="ltr" id="adf-source" value="${esc(e.utm_source)}"></label><label class="af"><span>الوسيط</span><input class="ai" dir="ltr" id="adf-medium" value="${esc(e.utm_medium)}"></label></div>
+                    <label class="af"><span>نوع المحتوى الإعلاني (اختياري)</span><input class="ai" dir="ltr" id="adf-content" value="${esc(e.utm_content)}" placeholder="reel1"></label></details>
+                <div class="af"><span>المنتجات المستهدفة (اختياري)</span><div class="ad-products">${anProducts().filter((p) => p.is_visible !== false).map((p) => `<label class="at-row"><input type="checkbox" data-ad-prod="${esc(p.id)}"${e.product_ids.includes(p.id) ? " checked" : ""}><span>${esc(p.name)}</span></label>`).join("")}</div></div>
+                <label class="af"><span>ملاحظات</span><textarea class="ai" id="adf-notes" rows="2" maxlength="500">${esc(v(e.notes))}</textarea></label>
+                <button class="ab ab-primary ab-block" type="button" data-a="ad-save">حفظ الحملة</button>
+            </div>`);
+    }
+    function adFormChange(t) {
+        const e = adState().edit;
+        if (!e) return false;
+        if (t.id === "adf-name") { const c = $("#adf-camp"); if (c && !c.value.trim()) c.value = adSlug(t.value); return true; }
+        if (t.id === "adf-platform") {
+            const p = AD_PLAT[t.value] || AD_PLAT.other, old = AD_PLAT[e.platform] || AD_PLAT.other;
+            const s = $("#adf-source"), m = $("#adf-medium");
+            if (s && (!s.value.trim() || s.value === old.s)) s.value = p.s;
+            if (m && (!m.value.trim() || m.value === old.m)) m.value = p.m;
+            e.platform = t.value;
+            return true;
+        }
+        if (t.dataset && t.dataset.adProd) {
+            const set = new Set(e.product_ids);
+            if (t.checked) set.add(t.dataset.adProd); else set.delete(t.dataset.adProd);
+            e.product_ids = Array.from(set);
+            return true;
+        }
+        return false;
+    }
+    async function adSave() {
+        const D = adState(), e = D.edit;
+        if (!e) return;
+        const g = (id) => ($(`#${id}`) || {}).value || "";
+        const num = (id, int) => { const raw = g(id).trim(); if (raw === "") return null; const n = Number(raw); return Number.isFinite(n) && n >= 0 ? (int ? Math.round(n) : n) : NaN; };
+        const row = {
+            name: g("adf-name").trim(), platform: g("adf-platform"), status: g("adf-status"),
+            start_date: g("adf-start") || null, end_date: g("adf-end") || null,
+            budget: num("adf-budget"), spend: num("adf-spend"), clicks: num("adf-clicks", true), impressions: num("adf-impr", true),
+            platform_orders: num("adf-porders", true), platform_sales: num("adf-psales"),
+            utm_campaign: utmFix(g("adf-camp")), utm_source: utmFix(g("adf-source")), utm_medium: utmFix(g("adf-medium")), utm_content: utmFix(g("adf-content")),
+            product_ids: e.product_ids, notes: g("adf-notes").trim() || null, data_source: "manual", updated_at: new Date().toISOString()
+        };
+        const bad = [];
+        if (!row.name) bad.push("اكتب اسم الحملة");
+        if (!row.utm_campaign) bad.push("اسم الحملة في الرابط مطلوب (حروف إنجليزية وأرقام)");
+        ["budget", "spend", "clicks", "impressions", "platform_orders", "platform_sales"].forEach((k) => { if (Number.isNaN(row[k])) bad.push("الأرقام يجب أن تكون صفراً أو أكثر"); });
+        if (row.start_date && row.end_date && row.end_date < row.start_date) bad.push("تاريخ النهاية قبل البداية");
+        if ((D.camps || []).some((c) => c.id !== e.id && c.utm_campaign === row.utm_campaign)) bad.push("اسم الحملة في الرابط مستخدم لحملة أخرى");
+        if (bad.length) { toast(Array.from(new Set(bad))[0]); return; }
+        row.budget = row.budget || 0; row.spend = row.spend || 0;
+        if (e.id && e.utm_campaign !== row.utm_campaign && adOrdersOf(e.utm_campaign).length && !(await askConfirm("تغيير اسم الحملة في الرابط يفصل الطلبات القديمة عنها. تكمل؟", "تغيير"))) return;
+        const q = e.id ? sb.from("ad_campaigns").update(row).eq("id", e.id).select("*").single() : sb.from("ad_campaigns").insert(row).select("*").single();
+        const { data, error } = await q;
+        if (error) { toast(/duplicate|unique/i.test(error.message || "") ? "اسم الحملة في الرابط مكرر" : "تعذر الحفظ"); return; }
+        if (e.id) D.camps = D.camps.map((c) => (c.id === e.id ? data : c)); else D.camps.unshift(data);
+        logAdmin(e.id ? "تعديل حملة إعلانية" : "إضافة حملة إعلانية", row.name, `${row.platform} · إنفاق ${row.spend}`);
+        D.edit = null;
+        closeOrderSheet();
+        toast("حُفظت الحملة ✓");
+        renderAds();
+    }
+    const utmFix = (v) => String(v || "").toLowerCase().trim().replace(/\s+/g, "-").replace(/[^a-z0-9_.-]/g, "").slice(0, 60);
+
+    // ---------- تصدير ----------
+    function adDatasets() {
+        const D = adState(), range = adRange();
+        const camps = D.camps.filter((c) => D.plat === "all" || c.platform === D.plat);
+        const cur = adPeriod(camps, range.from, range.to), prev = adPeriod(camps, range.pFrom, range.pTo);
+        const na = "غير متوفر", nz = (x) => (x === null || x === undefined ? na : x);
+        const summary = [["المؤشر", "الفترة الحالية", "الفترة السابقة", "المصدر"],
+            ["الإنفاق الإعلاني (ر.ع)", cur.spend, prev.spend, "يدوي، موزّع على أيام الحملة"], ["طلبات الحملات", cur.n, prev.n, "طلبات المتجر عبر UTM"], ["مبيعات الحملات (ر.ع)", cur.sales, prev.sales, "طلبات المتجر عبر UTM"],
+            ["CPA (ر.ع)", nz(cur.cpa), nz(prev.cpa), "إنفاق ÷ طلبات"], ["ROAS", nz(cur.roas), nz(prev.roas), "مبيعات ÷ إنفاق (ليس ربحاً)"], ["متوسط قيمة الطلب (ر.ع)", nz(cur.aov), nz(prev.aov), "مبيعات ÷ طلبات"]];
+        const campaigns = [["الحملة", "المنصة", "الحالة", "البداية", "النهاية", "الميزانية", "الإنفاق (يدوي)", "النقرات (يدوي)", "الظهور (يدوي)", "طلبات المتجر", "مبيعات المتجر", "CPA", "ROAS", "utm_source", "utm_medium", "utm_campaign", "utm_content", "مصدر البيانات"],
+            ...camps.map((c) => { const os = adOrdersOf(c.utm_campaign), s = adSum(os), sp = Number(c.spend) || 0; return [c.name, (AD_PLAT[c.platform] || AD_PLAT.other).n, AD_STATUS[c.status] || c.status, c.start_date || "", c.end_date || "", Number(c.budget) || 0, sp, nz(c.clicks), nz(c.impressions), os.length, s, os.length && sp ? r3(sp / os.length) : na, sp > 0 ? Math.round((s / sp) * 100) / 100 : na, c.utm_source, c.utm_medium, c.utm_campaign, c.utm_content, "يدوي (إنفاق ونقرات) + طلبات المتجر"]; })];
+        const rows = adProductRows(camps, range);
+        const products = [["المنتج", "طلبات", "قطع", "مبيعات", "إنفاق موزّع (تقدير)", "ROAS", "مشاهدات", "إضافات للسلة", "بدء طلب"], ...rows.map((r) => [r.name, r.orders, r.qty, r.rev, r.spend || na, nz(r.roas), r.view, r.add, r.checkout])];
+        const orders = [["رقم الطلب", "التاريخ", "الإجمالي", "الحملة", "المصدر", "الوسيط", "المحتوى"], ...adOrdersAll(camps, range.from, range.to).map((o) => [o.order_no, anDay(o), o.total, o.utm_campaign, o.utm_source, o.utm_medium, o.utm_content || ""])];
+        return { range, summary, campaigns, products, orders, recs: [] };
+    }
+    function adExport(kind) {
+        const d = adDatasets();
+        if (kind === "xlsx") {
+            XL.download(XL.workbook([{ name: "الملخص", rows: d.summary, widths: [28, 16, 16, 34] }, { name: "الحملات", rows: d.campaigns, widths: [26, 12, 10, 12, 12, 12, 14, 12, 12, 12, 14, 10, 10, 14, 14, 20, 14, 30] }, { name: "المنتجات", rows: d.products, widths: [34, 10, 10, 12, 16, 10, 12, 14, 12] }, { name: "طلبات الحملات", rows: d.orders, widths: [12, 12, 12, 20, 14, 14, 14] }]), `roa-ads-${d.range.from}_${d.range.to}.xlsx`);
+            logAdmin("تصدير تقرير إعلانات", "Excel", `${d.range.from} ← ${d.range.to}`); toast("نُزّل ملف Excel"); return;
+        }
+        if (kind === "pdf") {
+            const w = window.open("", "_blank");
+            if (!w) { toast("اسمح بالنوافذ المنبثقة ثم أعد المحاولة"); return; }
+            const t = (rows) => `<table><thead><tr>${rows[0].map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.slice(1).map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+            w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير الإعلانات ${d.range.from} - ${d.range.to}</title><style>body{font-family:system-ui,Tahoma,sans-serif;margin:22px;color:#111;font-size:12px}h1{font-size:19px}h2{font-size:14px;margin:16px 0 6px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:4px 6px;text-align:right}th{background:#f1f1f1}</style></head><body><h1>تقرير التسويق والإعلانات — ${esc(ATHR.storeName(cfg()))}</h1><small>الفترة ${d.range.from} ← ${d.range.to}. الإنفاق مُدخل يدوياً، والطلبات من المتجر عبر UTM. ROAS ليس ربحاً.</small><h2>الملخص</h2>${t(d.summary)}<h2>الحملات</h2>${t(d.campaigns.map((r) => r.slice(0, 13)))}<h2>المنتجات</h2>${t(d.products)}</body></html>`);
+            w.document.close(); setTimeout(() => w.print(), 400); return;
+        }
+        anDownloadBlob(new Blob([csvText(kind === "products" ? d.products : d.campaigns)], { type: "text/csv;charset=utf-8" }), `roa-ads-${kind}-${d.range.from}_${d.range.to}.csv`);
+        logAdmin("تصدير تقرير إعلانات", `CSV ${kind}`, `${d.range.from} ← ${d.range.to}`); toast("نُزّل ملف CSV");
+    }
+
+    async function adClick(d) {
+        const D = adState();
+        switch (d.a) {
+            case "ad-reload": D.err = ""; D.camps = null; renderAds(); return true;
+            case "ad-new": openAdForm(null); return true;
+            case "ad-edit": { const c = (D.camps || []).find((x) => x.id === d.adId); if (c) openAdForm(c); return true; }
+            case "ad-save": await adSave(); return true;
+            case "ad-link": { D.link = { id: d.adId, target: "home", content: "" }; document.querySelector("#ordersBody .ads")?.scrollIntoView({ block: "start" }); renderAds(); setTimeout(() => $("#adLinkCamp")?.scrollIntoView({ block: "center" }), 50); return true; }
+            case "ad-del": {
+                const c = (D.camps || []).find((x) => x.id === d.adId);
+                if (!c) return true;
+                const n = adOrdersOf(c.utm_campaign).length;
+                if (!(await askConfirm(`حذف حملة «${c.name}»؟ تُحذف بياناتها المسجّلة فقط${n ? `، أما طلباتها (${n}) فتبقى كما هي بدون ربط بحملة` : ""}.`))) return true;
+                const { error } = await sb.from("ad_campaigns").delete().eq("id", c.id);
+                if (error) { toast("تعذر الحذف"); return true; }
+                D.camps = D.camps.filter((x) => x.id !== c.id);
+                logAdmin("حذف حملة إعلانية", c.name, "");
+                renderAds();
+                return true;
+            }
+            case "ad-xlsx": adExport("xlsx"); return true;
+            case "ad-csv": adExport(d.adK); return true;
+            case "ad-pdf": adExport("pdf"); return true;
             default: return false;
         }
     }
