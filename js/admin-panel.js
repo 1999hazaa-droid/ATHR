@@ -4752,6 +4752,7 @@
         if (d.a && /^py-/.test(d.a) && await pyClick(d)) return;
         if (d.a && /^se-/.test(d.a) && await seClick(d)) return;
         if (d.a && /^pd-/.test(d.a) && await pdClick(d)) return;
+        if (d.a && /^ra-/.test(d.a) && await raClick(d)) return;
         if (d.a && /^mk-/.test(d.a) && await mktClick(d)) return;
         if (d.a && /^(offer|cust)-/.test(d.a) && await customersClick(d)) return;
         if (d.custKind) {
@@ -5710,7 +5711,7 @@
 
     function renderBook() {
         const pending = A.reviews.filter((r) => r.status === "pending").length;
-        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["ads", "📢 الإعلانات"], ["delivery", "🚚 التوصيل"], ["pay", "💳 المدفوعات"], ["season", "🗓️ المواسم"], ["pdx", "🧠 تحليل المنتجات"], ["inventory", "📦 المخزون"], ["support", `🎧 خدمة العملاء${((A.sp && A.sp.rows) || []).filter((x) => x.status === "new").length ? ` (${A.sp.rows.filter((x) => x.status === "new").length})` : ""}`], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
+        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["ads", "📢 الإعلانات"], ["delivery", "🚚 التوصيل"], ["pay", "💳 المدفوعات"], ["season", "🗓️ المواسم"], ["pdx", "🧠 تحليل المنتجات"], ["roaai", "🤖 ROA AI"], ["inventory", "📦 المخزون"], ["support", `🎧 خدمة العملاء${((A.sp && A.sp.rows) || []).filter((x) => x.status === "new").length ? ` (${A.sp.rows.filter((x) => x.status === "new").length})` : ""}`], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
         root().innerHTML = `
             <div class="adm-shell">
                 <header class="adm-top">
@@ -5765,6 +5766,7 @@
         else if (A.book === "pay") renderPayments();
         else if (A.book === "season") renderSeason();
         else if (A.book === "pdx") renderProdAnalysis();
+        else if (A.book === "roaai") renderRoaAi();
         else if (A.book === "customers") renderCustomers();
         else if (["carts", "camp", "tpl", "mkt"].includes(A.book)) mkRender(A.book);
         else renderOrdersList();
@@ -8185,6 +8187,291 @@
         if (!/^pd-(period|sort|mt)$/.test(a || "")) return;
         const D = pdState(); if (a === "pd-period") D.p = t.value; else if (a === "pd-sort") D.sort = t.value; else { const v = Number(t.value); if (v >= 0 && v <= 100) D.mt = v; }
         renderProdAnalysis();
+    });
+
+    // =====================================================
+    //  🤖 ROA AI: مستشار المتجر (للقراءة والتحليل فقط)
+    //  - يجاوب من بيانات المتجر الفعلية داخل المتصفح، بدون إرسال أي شي لخدمة خارجية.
+    //  - ما ينفّذ أي إجراء إداري: لا أسعار، لا مخزون، لا طلبات، لا عملاء، لا حذف.
+    //  - الذكاء الاصطناعي الخارجي اختياري وللكتابة الإعلانية فقط، يرسل أسماء وأسعار المنتجات وأرقاماً إجمالية بدون أي بيانات عملاء، وبموافقتك في كل مرة.
+    //  - كل جواب يذكر الفترة ومصدر الأرقام، ويفصل الحقيقة عن التقدير.
+    // =====================================================
+    const RA_EX = ["كم مبيعات اليوم وهذا الشهر؟", "ما المنتجات الأكثر مبيعاً؟", "ما المنتجات الأكثر أرباحاً؟", "هل المبيعات ترتفع أم تنخفض؟", "ما متوسط قيمة الطلب؟", "ما المنتجات التي تحتاج تحسين؟", "ما الحملات الأفضل أداءً؟", "منتجات قاربت على النفاد؟", "منتجات فيها زيارات كثيرة ومبيعات قليلة؟", "فرص باقات جديدة؟", "كيف أرفع متوسط قيمة الطلب؟", "ما أثر الخصومات على الأرباح؟"];
+    function raState() {
+        if (!A.ra) A.ra = { msgs: [], busy: false, loaded: false, loading: false, err: "", ads: [], report: null };
+        return A.ra;
+    }
+    async function raLoad() {
+        const R = raState();
+        if (R.loading) return;
+        R.loading = true; R.err = "";
+        try {
+            while (pdState().loading) await new Promise((r) => setTimeout(r, 120));
+            if (!pdState().loaded) await pdLoad();
+            if (!pdState().loaded) throw new Error("pd");
+            const ad = await sb.from("ad_campaigns").select("id,name,utm_campaign,spend,start_date,end_date").limit(1000);
+            if (ad.error) throw ad.error;
+            R.ads = ad.data || [];
+            if (!finState().loaded) await loadFinance().catch(() => {});
+            if (!A.ai) loadAiStatus().catch(() => {});
+            R.loaded = true;
+        } catch { R.err = "تعذّر تحميل بيانات المتجر، تأكد من الاتصال."; }
+        R.loading = false;
+        if (A.view === "orders" && A.book === "roaai") renderRoaAi();
+    }
+    const raOrders = () => (anState().orders || []).filter((o) => !o.hidden);
+    const raDayOf = (o) => pyDay(o.ordered_at || o.created_at, "day");
+    function raSum(from, to) {
+        const L = raOrders().filter((o) => { const d = raDayOf(o); return d >= from && d <= to; });
+        const sales = r3(L.reduce((s, o) => s + Number(o.total || 0), 0));
+        const disc = r3(L.reduce((s, o) => s + Number(o.discount || 0) + Number(o.coupon_discount || 0), 0));
+        const units = L.reduce((s, o) => s + (o.items || []).reduce((a, i) => a + Number(i.qty || 0), 0), 0);
+        return { n: L.length, sales, avg: L.length ? r3(sales / L.length) : null, disc, units, from, to };
+    }
+    function raPd(p) {
+        const D = pdState(), old = D.p;
+        D.p = p;
+        try { const C = pdCompute(); return { C, rows: pdRows(C) }; } finally { D.p = old; }
+    }
+    function raFunnel(from, to) {
+        const f = { visit: 0, view: 0, add: 0, checkout: 0, order: 0 };
+        (anState().stats || []).forEach((r) => { if (r.day >= from && r.day <= to && Object.prototype.hasOwnProperty.call(f, r.key)) f[r.key] += Number(r.n) || 0; });
+        return f;
+    }
+    const raSrc = (parts) => `<div class="ra-src">المصدر: ${parts.join(" · ")}</div>`;
+    const raTag = (t) => `<span class="iv-badge ${t === "حقيقة" ? "s-ok" : "s-low"}">${t}</span>`;
+    const raPct = (a, b) => (b ? `${Math.round((a / b) * 1000) / 10}%` : null);
+    const raCostsCount = () => Object.keys(anState().costs || {}).length;
+    const raNorm = (s) => String(s || "").replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[؟?!.،,]/g, " ").replace(/\s+/g, " ").trim();
+    function raNoOrders() { return raOrders().length === 0; }
+    const raLine = (l, v) => `<div class="ra-row"><span>${l}</span><b>${v}</b></div>`;
+
+    function raSales() {
+        const t = muscatDay(), ms = `${t.slice(0, 8)}01`, a = raSum(t, t), m = raSum(ms, t);
+        const f = (x) => (x.n ? `${x.n} طلب · ${money(x.sales)}${x.avg !== null ? ` · متوسط ${money(x.avg)}` : ""}` : "لا توجد طلبات");
+        return { html: `${raLine(`اليوم (${t})`, f(a))}${raLine(`هذا الشهر (${ms} إلى ${t})`, f(m))}<p class="adm-note">الإجمالي يشمل رسوم التوصيل وكل الطلبات غير المخفية، وهو إيراد وليس ربحاً.</p>${raSrc(["جدول الطلبات", `الفترة: اليوم والشهر الحالي بتوقيت مسقط`])}`, tags: ["حقيقة"] };
+    }
+    function raTop() {
+        const { rows, C } = raPd("30");
+        const L = rows.filter((r) => r.u > 0).sort((a, b) => b.u - a.u || b.rev - a.rev).slice(0, 5);
+        if (!L.length) return { html: `ما فيه مبيعات في آخر 30 يوم.${raSrc(["جدول الطلبات", `الفترة: ${C.R.from} إلى ${C.R.to}`])}`, tags: ["حقيقة"] };
+        return { html: `<ol class="ra-ol">${L.map((r) => `<li><b>${esc(r.name)}</b> · ${r.u} وحدة · ${money(r.rev)}${C.R.pf ? ` (قبلها ${r.pu})` : ""}</li>`).join("")}</ol>${C.nOrders < PD_MIN_ORDERS ? `<p class="adm-note hot">العينة صغيرة (${C.nOrders} طلب)، الترتيب إرشادي.</p>` : ""}${raSrc(["جدول الطلبات", `الفترة: ${C.R.from} إلى ${C.R.to}`])}`, tags: ["حقيقة"] };
+    }
+    function raProfit() {
+        const { rows, C } = raPd("30");
+        const have = rows.filter((r) => r.profit !== null).sort((a, b) => b.profit - a.profit).slice(0, 5);
+        const visible = pdState().prods.filter((p) => p.is_visible !== false).length;
+        if (!have.length) return { html: `<b>غير متوفر.</b> تكلفة المنتجات غير مسجلة (المسجّل ${raCostsCount()} من ${visible} منتج ظاهر)، وبدون التكلفة ما أقدر أحسب الربح. سجّلها من تبويب المخزون والمشتريات.<div class="asst-acts"><button class="ab-mini" type="button" data-a="ra-go" data-ra-b="inventory">افتح المخزون</button></div>${raSrc(["جدول الطلبات", "جدول تكاليف المنتجات", `الفترة: ${C.R.from} إلى ${C.R.to}`])}`, tags: ["حقيقة"] };
+        return { html: `<ol class="ra-ol">${have.map((r) => `<li><b>${esc(r.name)}</b> · ربح ${money(r.profit)}${r.margin !== null ? ` · هامش ${r.margin}%` : ""}</li>`).join("")}</ol><p class="adm-note">يشمل فقط المنتجات اللي لها تكلفة مسجلة (${raCostsCount()} منتج). الربح هنا إجمالي قبل المصروفات.</p>${raSrc(["جدول الطلبات", "جدول تكاليف المنتجات", `الفترة: ${C.R.from} إلى ${C.R.to}`])}`, tags: ["حقيقة"] };
+    }
+    function raTrend() {
+        const t = muscatDay(), line = (len) => { const c = raSum(dayAdd(t, -(len - 1)), t), p = raSum(dayAdd(t, -(2 * len - 1)), dayAdd(t, -len)); return { len, c, p }; };
+        const w = line(7), mo = line(30);
+        const dir = (c, p) => (!c.n && !p.n ? "لا طلبات في الفترتين" : c.sales > p.sales ? "أعلى من السابقة" : c.sales < p.sales ? "أقل من السابقة" : "مساوية للسابقة");
+        const rows = [w, mo].map((x) => raLine(`آخر ${x.len} يوم مقابل ${x.len} قبلها`, `${x.c.n} طلب · ${money(x.c.sales)} مقابل ${x.p.n} طلب · ${money(x.p.sales)} (${dir(x.c, x.p)})`)).join("");
+        const small = mo.c.n + mo.p.n < PD_MIN_ORDERS;
+        return { html: `${rows}${small ? `<p class="adm-note hot">عدد الطلبات قليل (${mo.c.n + mo.p.n} طلب في 60 يوماً)، فهذا ملاحظة وليس اتجاهاً مؤكداً. لا أقدر أتوقع المستقبل من هذي الأرقام.</p>` : ""}${raSrc(["جدول الطلبات", `الفترات تنتهي في ${t}`])}`, tags: ["حقيقة"] };
+    }
+    function raAov() {
+        const t = muscatDay(), c = raSum(dayAdd(t, -29), t), all = raSum("0000-01-01", t);
+        return { html: `${raLine("آخر 30 يوم", c.n ? `${money(c.avg)} (${c.n} طلب)` : "لا طلبات")}${raLine("كل الفترة", all.n ? `${money(all.avg)} (${all.n} طلب)` : "لا طلبات")}${raSrc(["جدول الطلبات", `الفترة: ${dayAdd(t, -29)} إلى ${t} وكل السجل`])}`, tags: ["حقيقة"] };
+    }
+    function raAovTips() {
+        const t = muscatDay(), all = raSum("0000-01-01", t), free = Number(cfg().order && cfg().order.free_min) || 0, tips = [];
+        if (!all.n) return { html: `ما فيه طلبات كافية للتحليل.${raSrc(["جدول الطلبات"])}`, tags: ["حقيقة"] };
+        const perOrder = all.units / all.n;
+        tips.push(`${raTag("حقيقة")} متوسط الطلب ${money(all.avg)} وعدد القطع في الطلب ${Math.round(perOrder * 10) / 10}.`);
+        if (free && all.avg < free) tips.push(`${raTag("حقيقة")} حد التوصيل المجاني ${money(free)} وأعلى من متوسط طلبك بفرق ${money(r3(free - all.avg))}.`);
+        if (perOrder < 1.6) tips.push(`${raTag("تقدير")} أغلب الطلبات قطعة واحدة تقريباً، فالباقات والإضافة قبل الدفع هي أقرب طريق لرفع المتوسط.`);
+        const pairs = pdPairs(raPd("365").C).slice(0, 3);
+        if (pairs.length) tips.push(`${raTag("حقيقة")} منتجات اشتراها عملاء معاً: ${pairs.map((x) => `${esc(pdName(x.a))} + ${esc(pdName(x.b))} (${x.n})`).join("، ")}.`);
+        tips.push(`${raTag("تقدير")} القرار لك: ما أغير أي سعر أو حد توصيل، وهذي أفكار تحتاج اختبارك.`);
+        return { html: `<ul class="ra-ul">${tips.map((x) => `<li>${x}</li>`).join("")}</ul>${raSrc(["جدول الطلبات", "إعدادات التوصيل"])}`, tags: ["حقيقة", "تقدير"] };
+    }
+    function raImprove() {
+        const { rows, C } = raPd("30"), recs = pdRecs(C, rows).slice(0, 8), t = muscatDay(), f = raFunnel(dayAdd(t, -29), t), extra = [];
+        if (f.checkout >= 20 && f.order / f.checkout < 0.5) extra.push(`${raTag("حقيقة")} <b>تجربة الشراء:</b> بدأ ${f.checkout} عميل إتمام الطلب وانتهى ${f.order} فقط (${raPct(f.order, f.checkout)}). يستاهل فحص خطوات الدفع.`);
+        if (f.view >= 50 && f.add / f.view < 0.1) extra.push(`${raTag("تقدير")} إضافة للسلة ${raPct(f.add, f.view)} من المشاهدات، وقد تحتاج تحسين صور وصفحات المنتجات.`);
+        const body = [...extra, ...recs.map((x) => `${raTag(x.kind === "act" ? "حقيقة" : "تقدير")} <b>${esc(x.title)}:</b> ${esc(x.who)}<br><small>السبب: ${esc(x.why)} · البيانات: ${esc(x.data)}</small>`)];
+        if (!body.length) return { html: `ما لقيت شي يحتاج تدخل بناءً على البيانات الحالية.${raSrc(["جدول المنتجات", "جدول الطلبات"])}`, tags: ["حقيقة"] };
+        return { html: `<ul class="ra-ul">${body.map((x) => `<li>${x}</li>`).join("")}</ul><p class="adm-note">كل توصية للمراجعة فقط، ما يتغير شي تلقائياً.</p>${raSrc(["جدول المنتجات", "جدول الطلبات", "عدّاد الخطوات", `الفترة: ${C.R.from} إلى ${C.R.to}`])}`, tags: ["حقيقة", "تقدير"] };
+    }
+    function raCampaigns() {
+        const R = raState(), orders = raOrders(), t = muscatDay(), out = [];
+        R.ads.forEach((c) => {
+            const o = orders.filter((x) => x.utm_campaign && x.utm_campaign === c.utm_campaign), rev = r3(o.reduce((s, x) => s + Number(x.total || 0), 0)), sp = Number(c.spend) || 0;
+            out.push({ c, n: o.length, rev, sp });
+        });
+        const ch = {};
+        (anState().stats || []).forEach((r) => { if (r.day >= dayAdd(t, -89)) { const m = /^(visit|order):(.+)$/.exec(r.key); if (m) { ch[m[2]] = ch[m[2]] || { visit: 0, order: 0 }; ch[m[2]][m[1]] += Number(r.n) || 0; } } });
+        const chRows = Object.entries(ch).sort((a, b) => b[1].visit - a[1].visit).slice(0, 6);
+        const camp = out.length ? `<ul class="ra-ul">${out.sort((a, b) => b.n - a.n).map((x) => `<li><b>${esc(x.c.name)}</b>: ${x.n} طلب · إيراد ${money(x.rev)} · مصروف ${x.sp ? money(x.sp) : NA}${x.sp && x.n ? ` · تكلفة الطلب ${money(r3(x.sp / x.n))}` : ""}${x.sp && x.rev ? ` · عائد الإيراد ${Math.round((x.rev / x.sp) * 10) / 10}× (إيراد وليس ربحاً)` : ""}</li>`).join("")}</ul>` : `<p>ما فيه حملات مسجلة في تبويب الإعلانات للحين، فما أقدر أقارن أداءها.</p>`;
+        const chs = chRows.length ? `<h4>القنوات (عدّاد الزيارات آخر 90 يوم)</h4><ul class="ra-ul">${chRows.map(([k, v]) => `<li>${esc(CH_NAMES[k] || k)}: ${v.visit} زيارة · ${v.order} طلب مسجل في العدّاد</li>`).join("")}</ul><p class="adm-note">عدّاد القنوات قد يختلف عن جدول الطلبات الفعلي، ويعتمد على وسم الروابط.</p>` : "";
+        return { html: `${camp}${chs}${raSrc(["جدول الإعلانات", "جدول الطلبات (حسب utm_campaign)", "عدّاد القنوات"])}`, tags: ["حقيقة"] };
+    }
+    function raStock() {
+        const D = pdState(), { rows } = raPd("30"), low = [], soon = [];
+        D.prods.filter((p) => p.is_visible !== false).forEach((p) => {
+            if (p.stock === null || p.stock === undefined) return;
+            if (p.stock <= 0) low.push(`${esc(pdName(p))}: نفد`);
+            else if (p.stock <= pdLvl(p)) low.push(`${esc(pdName(p))}: متبقي ${p.stock} (حد التنبيه ${pdLvl(p)})`);
+        });
+        rows.filter((r) => r.u > 0 && r.p.stock > 0).forEach((r) => { const v = r.u / 30, left = Math.floor(r.p.stock / v); if (left <= 14) soon.push(`${esc(r.name)}: متبقي ${r.p.stock} وقد يكفي نحو ${left} يوم بمعدل 30 يوماً الماضية`); });
+        const untracked = D.prods.filter((p) => p.is_visible !== false && (p.stock === null || p.stock === undefined)).length;
+        return { html: `${low.length ? `<h4>${raTag("حقيقة")} عند حد التنبيه أو نفد</h4><ul class="ra-ul">${low.slice(0, 15).map((x) => `<li>${x}</li>`).join("")}</ul>` : `<p>ما فيه منتج متابَع كميته عند حد التنبيه.</p>`}${soon.length ? `<h4>${raTag("تقدير")} قد ينفد قريباً</h4><ul class="ra-ul">${soon.slice(0, 10).map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}<p class="adm-note">${untracked} منتج بدون متابعة كمية، فما أقدر أحكم على نفاده.</p>${raSrc(["جدول المنتجات (الكمية)", "جدول الطلبات"])}`, tags: ["حقيقة", "تقدير"] };
+    }
+    function raViews() {
+        const { rows, C } = raPd("30"), L = rows.filter((r) => r.views >= PD_MIN_VIEWS && (r.o === 0 || (r.conv !== null && r.conv < 2))).sort((a, b) => b.views - a.views).slice(0, 8);
+        if (!L.length) return { html: `لا توجد بيانات كافية. مشاهدات كل منتج تُسجَّل ${C.hitsStart ? `من ${esc(C.hitsStart)}` : "من اليوم"}، ونحتاج ${PD_MIN_VIEWS} مشاهدة على الأقل للمنتج حتى أحكم.${raSrc(["عدّاد مشاهدات المنتجات", "جدول الطلبات"])}`, tags: ["حقيقة"] };
+        return { html: `<ul class="ra-ul">${L.map((r) => `<li><b>${esc(r.name)}</b>: مشاهدات ${r.views} · إضافة للسلة ${r.adds} · طلبات ${r.o}</li>`).join("")}</ul>${raSrc(["عدّاد مشاهدات المنتجات", "جدول الطلبات", `الفترة: ${C.R.from} إلى ${C.R.to}`])}`, tags: ["حقيقة"] };
+    }
+    function raBundles() {
+        const C = raPd("365").C, P = pdPairs(C).slice(0, 5);
+        if (!P.length) return { html: `ما فيه طلبات فيها أكثر من منتج، فما عندي بيانات فعلية لاقتراح باقة. أقدر أقترح بعد ما تتراكم طلبات مشتركة.${raSrc(["جدول الطلبات"])}`, tags: ["حقيقة"] };
+        return { html: `<ul class="ra-ul">${P.map((x) => `<li><b>${esc(pdName(x.a))} + ${esc(pdName(x.b))}</b>: ${x.n === 1 ? "طلب واحد مشترك" : `${x.n} طلبات مشتركة`}</li>`).join("")}</ul><p class="adm-note">${raTag("تقدير")} الأزواج اللي تكررت أكثر من مرة تستحق تجربة كباقة. السعر والخصم قرارك، وما أنشئ باقة بنفسي.${P[0].n < 2 ? " (كل الأزواج الحالية ظهرت مرة وحدة، فالعينة ضعيفة)" : ""}</p>${raSrc(["جدول الطلبات", "الفترة: كل السجل"])}`, tags: ["حقيقة", "تقدير"] };
+    }
+    function raFinance() {
+        const t = muscatDay(), c = raSum(dayAdd(t, -29), t), { rows } = raPd("30"), sold = rows.filter((r) => r.u > 0), costed = sold.filter((r) => r.profit !== null), gross = r3(costed.reduce((s, r) => s + r.profit, 0));
+        const fin = finState(), exp = fin.loaded ? r3((fin.items || []).filter((x) => x.d >= dayAdd(t, -29) && x.d <= t).reduce((s, x) => s + Number(x.a || 0), 0)) : null;
+        const full = sold.length > 0 && costed.length === sold.length;
+        const L = [raLine("إجمالي الطلبات (إيراد وليس ربحاً)", money(c.sales)), raLine("إجمالي الخصومات الممنوحة", money(c.disc)), raLine("منتجات مباعة لها تكلفة", `${costed.length} من ${sold.length}`), raLine("الربح الإجمالي (للمنتجات ذات التكلفة فقط)", costed.length ? money(gross) : NA), raLine("مصروفات مسجلة في الفترة", exp === null ? NA : money(exp)), raLine("صافي الربح", full && exp !== null ? `${money(r3(gross - exp))} (تقدير: ينقصه ما لم يُسجَّل)` : NA)];
+        const disc = c.sales + c.disc > 0 ? `<p class="adm-note">الخصومات = ${raPct(c.disc, r3(c.sales + c.disc))} من قيمة الطلبات قبل الخصم (حقيقة). أثرها على الربح الفعلي ${full ? "ظاهر في الربح أعلاه" : "غير متوفر لأن تكلفة بعض المنتجات المباعة غير مسجلة"}.</p>` : "";
+        return { html: `${L.join("")}${disc}<p class="adm-note">تقليل التكاليف: ما أقترح قبل تسجيل التكاليف والمصروفات، لأن أي رقم الحين سيكون تخميناً.</p>${raSrc(["جدول الطلبات", "تكاليف المنتجات", "سجل المصروفات", `الفترة: ${dayAdd(t, -29)} إلى ${t}`])}`, tags: ["حقيقة"] };
+    }
+    function raCtxForAi() {
+        const D = pdState(), t = muscatDay(), c = raSum(dayAdd(t, -29), t), { rows } = raPd("30");
+        return {
+            note: "بيانات إجمالية فقط بدون أي بيانات عملاء",
+            totals_30d: { orders: c.n, sales: c.sales, avg: c.avg },
+            products: D.prods.filter((p) => p.is_visible !== false).slice(0, 25).map((p) => ({ name: String(pdName(p)).slice(0, 80), category: pdCat(p.category_id), price: p.price, sold_30d: (rows.find((r) => r.p.id === p.id) || {}).u || 0 }))
+        };
+    }
+    async function raExternal(q) {
+        if (!aiReady()) return { html: `هذا النوع (كتابة إعلانات وأفكار محتوى) يحتاج ذكاء اصطناعي خارجي، وهو غير مفعّل. التفعيل اختياري من تبويب «النصوص» بمفتاحك أنت، وقد يترتب عليه استهلاك حسب خطة مزوّد الخدمة (Gemini فيه حد مجاني محدود، وOpenAI مدفوع). الأسئلة عن أرقام المتجر تشتغل بدونه.`, tags: [] };
+        const st = (A.ai && A.ai.status) || {}, who = st.gemini ? "Google Gemini" : "OpenAI";
+        const ok = await askConfirm(`سيُرسل سؤالك مع أسماء المنتجات وأسعارها وأرقام إجمالية فقط إلى ${who}. لا يُرسل أي اسم عميل أو هاتف أو عنوان. قد يُحتسب استهلاك على مفتاحك. تكمل؟`, "أرسل");
+        if (!ok) return { html: "ما أرسلت شي ✓", tags: [] };
+        try {
+            const out = await aiCall({ task: "assistant", question: q.slice(0, 500), history: [], context: raCtxForAi() });
+            logAdmin("ROA AI طلب خارجي", "كتابة تسويقية", who);
+            const reply = esc(String(out.reply || "")).replace(/\n/g, "<br>");
+            return { html: `${reply || "ما وصلني رد."}<p class="adm-note">${raTag("تقدير")} هذا اقتراح كتابي من الذكاء الاصطناعي وليس رقماً من بياناتك. راجعه قبل أي نشر، وما ينشر شي تلقائياً. ${(out.actions || []).length ? "تجاهلت أي إجراءات إدارية اقترحها." : ""}</p>${raSrc([`خدمة خارجية: ${who}`, "أسماء وأسعار المنتجات وأرقام إجمالية"])}`, tags: ["تقدير"] };
+        } catch (e) { return { html: esc(AI_ERRORS[e.code] || "تعذر الوصول للذكاء الاصطناعي الآن."), tags: [] }; }
+    }
+    const RA_INTENTS = [
+        [/(اكتب|نص اعلان|نصوص|فكره|افكار|محتوي|فيديو|عنوان|عناوين|وصف|سكربت)/, "ext"],
+        [/(تقرير|ملخص)/, "report"],
+        [/(خصم|خصومات)/, "finance"],
+        [/(ترتفع|تنخفض|ارتفع|انخفض|تزيد|تنزل|اتجاه|تراجع|نمو)/, "trend"],
+        [/(رفع|ارفع|زياد|تحسين).*متوسط|متوسط.*(رفع|ارفع|زياد|تحسين)/, "aovtips"],
+        [/متوسط/, "aov"],
+        [/(ربح|ارباح|هامش|صافي|مصروف|مصاريف|تكلف)/, "profit"],
+        [/(حمل|اعلان|حملات)/, "camps"],
+        [/(نفاد|ينفد|نفد|مخزون|قاربت|كميه)/, "stock"],
+        [/(زيارات|مشاهدات|زياره)/, "views"],
+        [/(باقه|باقات|اطقم|طقم)/, "bundles"],
+        [/(اكثر|افضل).*(مبيع|طلب)|(مبيعا|مبيعاً).*اكثر|الاكثر مبيع|الاكثر طلب/, "top"],
+        [/(تحتاج|تحسين|ضعيف|مشاكل|مشكله|مشكلات|توصيات|توصيه|فرص|فرصه)/, "improve"],
+        [/(مبيعات|بيع|طلبات|كم).*(اليوم|الشهر|الاسبوع)|(اليوم|الشهر).*(مبيعات|طلبات)|مبيعات/, "sales"]
+    ];
+    const RA_FN = { sales: raSales, top: raTop, trend: raTrend, aov: raAov, aovtips: raAovTips, improve: raImprove, camps: raCampaigns, stock: raStock, views: raViews, bundles: raBundles };
+    async function raAnswer(q) {
+        const n = raNorm(q), hit = RA_INTENTS.find(([re]) => re.test(n));
+        const key = hit ? hit[1] : "";
+        if (key === "ext") return { key, ...(await raExternal(q)) };
+        if (key === "report") { const k = /يومي|اليوم/.test(n) ? "day" : /شهري|شهر/.test(n) ? "month" : "week"; raMakeReport(k); return { key, html: `جهّزت التقرير ${k === "day" ? "اليومي" : k === "week" ? "الأسبوعي" : "الشهري"} أدناه ⬇`, tags: [] }; }
+        if (!hit) return { key: "", html: `ما فهمت سؤالك بدقة، وما أبي أخمّن. جرّب أحد الأسئلة اللي تحت، أو اطلب تقريراً.`, tags: [] };
+        if (raNoOrders() && key !== "stock") return { key, html: `ما فيه طلبات مسجلة بعد، فما عندي بيانات أحللها لهذا السؤال.`, tags: [] };
+        const fn = key === "finance" || key === "profit" ? (key === "finance" || /خصم|صافي|مصروف|مصاريف|تكلف/.test(n) ? raFinance : raProfit) : RA_FN[key];
+        return { key, ...fn() };
+    }
+    function raMakeReport(kind) {
+        const t = muscatDay(), len = kind === "day" ? 1 : kind === "week" ? 7 : 30, from = dayAdd(t, -(len - 1)), pf = dayAdd(from, -len), pt = dayAdd(from, -1);
+        const c = raSum(from, t), p = raSum(pf, pt), name = kind === "day" ? "ملخص اليوم" : kind === "week" ? "التقرير الأسبوعي" : "التقرير الشهري";
+        const { rows, C } = raPd(String(len)), top = rows.filter((r) => r.u > 0).sort((a, b) => b.u - a.u).slice(0, 5);
+        const profitRows = rows.filter((r) => r.profit !== null);
+        const gross = r3(profitRows.reduce((s, r) => s + r.profit, 0)), soldN = rows.filter((r) => r.u > 0).length;
+        const recs = pdRecs(C, rows).slice(0, 6), f = raFunnel(from, t);
+        const issues = [], opps = [];
+        recs.forEach((x) => { const row = [x.title, x.who, x.why, x.data, x.kind === "act" ? "حقيقة" : "تقدير"]; (/نفد|نفاد|مبيعات صفر|منخفض|يحتاج|سجّل|بدون مبيعات/.test(x.title) ? issues : opps).push(row); });
+        if (f.checkout >= 20 && f.order / f.checkout < 0.5) issues.push(["تسرب في إتمام الطلب", "", `بدأ ${f.checkout} وانتهى ${f.order}`, "عدّاد الخطوات", "حقيقة"]);
+        pdPairs(raPd("365").C).filter((x) => x.n >= 2).slice(0, 3).forEach((x) => opps.push(["باقة محتملة", `${pdName(x.a)} + ${pdName(x.b)}`, `اشتراهما عملاء معاً ${x.n} مرات`, "جدول الطلبات", "تقدير"]));
+        const model = {
+            title: `${name} · ${from === t ? t : `${from} إلى ${t}`}`, kind,
+            kpis: [["عدد الطلبات", `${c.n} (السابقة ${p.n})`], ["إجمالي الطلبات (إيراد وليس ربحاً)", `${money(c.sales)} (السابقة ${money(p.sales)})`], ["متوسط قيمة الطلب", c.avg !== null ? money(c.avg) : "غير متوفر"], ["قطع مباعة", String(c.units)], ["الخصومات", money(c.disc)], ["الربح الإجمالي (منتجات ذات تكلفة)", profitRows.length ? `${money(gross)} (${profitRows.length} من ${soldN} منتج مباع)` : "غير متوفر: التكاليف غير مسجلة"], ["صافي الربح", "غير متوفر"]],
+            top: top.map((r) => [r.name, r.u, money(r.rev)]),
+            issues, opps, src: `جدول الطلبات والمنتجات وعدّاد المتجر · الفترة ${from} إلى ${t} مقابل ${pf} إلى ${pt} · ${C.nOrders < PD_MIN_ORDERS ? `عينة صغيرة (${C.nOrders} طلب) فالأرقام إرشادية` : "حقيقة من البيانات"}`
+        };
+        raState().report = model;
+        logAdmin("ROA AI تقرير", name, t);
+        raState().msgs.push({ role: "bot", report: true });
+        renderRoaAi();
+    }
+    function raReportHtml(m) {
+        const tb = (h, rows) => rows.length ? `<h4>${h}</h4><ul class="ra-ul">${rows.map((r) => `<li><b>${esc(r[0])}</b>${r[1] ? `: ${esc(r[1])}` : ""}${r[2] ? `<br><small>${esc(r[2])}${r[3] ? ` · ${esc(r[3])}` : ""} ${r[4] ? raTag(r[4]) : ""}</small>` : ""}</li>`).join("")}</ul>` : "";
+        return `<div class="ra-report"><h3>${esc(m.title)}</h3>${m.kpis.map(([l, v]) => raLine(esc(l), esc(v))).join("")}${m.top.length ? `<h4>أبرز المنتجات</h4><ol class="ra-ol">${m.top.map((r) => `<li>${esc(r[0])} · ${r[1]} وحدة · ${esc(r[2])}</li>`).join("")}</ol>` : ""}${tb("المشكلات", m.issues)}${tb("الفرص والتوصيات", m.opps)}<p class="adm-note">كل توصية للمراجعة فقط، ما يتغير شي تلقائياً.</p><div class="ra-src">المصدر: ${esc(m.src)}</div><div class="iv-actions"><button class="ab ab-ghost" type="button" data-a="ra-xlsx">⬇ Excel</button><button class="ab ab-ghost" type="button" data-a="ra-copy">نسخ النص</button></div></div>`;
+    }
+    function raReportText(m) {
+        const L = [m.title, ""];
+        m.kpis.forEach(([l, v]) => L.push(`${l}: ${v}`));
+        if (m.top.length) { L.push("", "أبرز المنتجات:"); m.top.forEach((r) => L.push(`- ${r[0]} · ${r[1]} وحدة · ${r[2]}`)); }
+        [["المشكلات", m.issues], ["الفرص والتوصيات", m.opps]].forEach(([h, rows]) => { if (rows.length) { L.push("", `${h}:`); rows.forEach((r) => L.push(`- ${r[0]}${r[1] ? `: ${r[1]}` : ""}${r[2] ? ` (${r[2]}${r[3] ? ` · ${r[3]}` : ""}) [${r[4]}]` : ""}`)); } });
+        L.push("", `المصدر: ${m.src}`);
+        return L.join("\n");
+    }
+    function raExport() {
+        const m = raState().report; if (!m) return;
+        const rows = [["البند", "القيمة"]].concat(m.kpis);
+        const top = [["المنتج", "وحدات", "إيراد"]].concat(m.top);
+        const rec = [["العنوان", "المنتج/الفئة", "السبب", "البيانات", "النوع"]].concat(m.issues.map((x) => x).concat(m.opps));
+        XL.download(XL.workbook([{ name: "الملخص", rows, widths: [40, 50] }, { name: "أبرز المنتجات", rows: top, widths: [34, 12, 14] }, { name: "المشكلات والفرص", rows: rec, widths: [30, 34, 50, 40, 10] }, { name: "المصدر", rows: [["المصدر"], [m.src]], widths: [100] }]), `roa-ai-${m.kind}-${muscatDay()}.xlsx`);
+        logAdmin("تصدير تقرير ROA AI", "Excel", muscatDay()); toast("نُزّل ملف Excel");
+    }
+    function renderRoaAi() {
+        const body = $("#ordersBody");
+        if (!body || A.book !== "roaai") return;
+        const R = raState();
+        if (!R.loaded) {
+            body.innerHTML = R.err ? `<div class="adm-empty">${esc(R.err)} <button class="ab-mini" type="button" data-a="ra-reload">إعادة المحاولة</button></div>` : `<div class="adm-empty">جاري تجهيز بيانات المتجر...</div>`;
+            if (!R.loading && !R.err) raLoad();
+            return;
+        }
+        const msgs = R.msgs.map((m) => m.role === "user" ? `<div class="am am-user">${esc(m.text)}</div>` : `<div class="am am-bot">${m.report && R.report ? raReportHtml(R.report) : m.html}</div>`).join("");
+        const intro = `<p class="adm-note">🔒 <b>للقراءة والتحليل فقط.</b> ما أغيّر سعراً أو مخزوناً أو طلباً ولا أحذف شي. أجاوب من بيانات متجرك الفعلية داخل جهازك، بدون إرسال شي لأي خدمة خارجية. لا أنفّذ أي إجراء، والتوصيات تفتحها وتقرر بنفسك.</p>`;
+        body.innerHTML = `<div class="iv ra">${intro}
+            <div class="chips">${[["day", "ملخص اليوم"], ["week", "تقرير أسبوعي"], ["month", "تقرير شهري"]].map(([k, l]) => `<button class="chip" type="button" data-a="ra-report" data-ra-k="${k}">📄 ${l}</button>`).join("")}</div>
+            <div class="asst-log ra-log" id="raLog" aria-live="polite">${msgs || `<p class="adm-muted" style="text-align:center">اسألني عن مبيعاتك ومنتجاتك وأرباحك. جرّب أحد الأسئلة 👇</p>`}${R.busy ? `<div class="am am-bot">جاري التحليل...</div>` : ""}</div>
+            <div class="asst-chips">${RA_EX.map((q, i) => `<button type="button" class="chip-q" data-a="ra-ask" data-ra-i="${i}">${esc(q)}</button>`).join("")}</div>
+            <form class="asst-form" id="raForm" autocomplete="off"><input class="ai" id="raInput" maxlength="300" placeholder="اسأل عن متجرك… مثال: كم مبيعات هذا الشهر؟"><button class="ab ab-primary" type="submit">إرسال</button></form>
+            <div class="iv-actions">${R.msgs.length ? `<button class="ab-mini" type="button" data-a="ra-clear">مسح المحادثة</button>` : ""}</div></div>`;
+        const log = $("#raLog"); if (log) log.scrollTop = log.scrollHeight;
+    }
+    async function raAsk(q) {
+        const R = raState(), text = String(q || "").trim().slice(0, 300);
+        if (!text || R.busy) return;
+        R.msgs.push({ role: "user", text }); R.busy = true; renderRoaAi();
+        let out;
+        try { out = await raAnswer(text); } catch (e) { out = { key: "", html: "صار خطأ أثناء التحليل، حاول مرة ثانية.", tags: [] }; }
+        R.busy = false;
+        if (out && out.html && out.key !== "report") R.msgs.push({ role: "bot", html: out.html });
+        logAdmin("ROA AI سؤال", out && out.key ? out.key : "غير مفهوم", muscatDay());
+        renderRoaAi();
+    }
+    async function raClick(d) {
+        const R = raState();
+        switch (d.a) {
+            case "ra-reload": R.err = ""; R.loaded = false; renderRoaAi(); return true;
+            case "ra-ask": await raAsk(RA_EX[Number(d.raI)]); return true;
+            case "ra-report": raMakeReport(d.raK); return true;
+            case "ra-xlsx": raExport(); return true;
+            case "ra-copy": { const m = R.report; if (m) { try { await navigator.clipboard.writeText(raReportText(m)); toast("انسخ ✓"); } catch { toast("تعذّر النسخ"); } } return true; }
+            case "ra-clear": R.msgs = []; R.report = null; renderRoaAi(); return true;
+            case "ra-go": if (d.raB) { A.book = d.raB; renderBook(); } return true;
+        }
+        return false;
+    }
+    document.addEventListener("submit", (e) => {
+        if (e.target && e.target.id === "raForm") { e.preventDefault(); const i = $("#raInput"); const q = i ? i.value : ""; if (i) i.value = ""; raAsk(q); }
     });
 
     // =====================================================
