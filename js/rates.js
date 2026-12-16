@@ -1,1 +1,1 @@
-window.ATHR_RATES={"date":"2026-12-15","rates":{"AED":9.5416,"SAR":9.7429,"KWD":0.8106,"QAR":9.4571,"BHD":0.9769}};
+window.ATHR_RATES={"date":"2026-12-16","rates":{"AED":9.5423,"SAR":9.7437,"KWD":0.8126,"QAR":9.4578,"BHD":0.977}};
