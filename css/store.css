@@ -3025,3 +3025,13 @@ html.lb-open { overflow: hidden; }
 .lb-nav.prev { inset-inline-start: 10px; }
 .lb-nav.next { inset-inline-end: 10px; }
 [dir="ltr"] .lb-nav svg { transform: scaleX(-1); }
+
+/* السلة الفارغة + تنبيه الطلب غير المحفوظ */
+.cart-empty { text-align: center; display: grid; justify-items: center; gap: 8px; padding: 28px 16px; }
+.cart-empty h2 { font-size: 20px; margin: 0; }
+.cart-empty p { margin: 0 0 6px; color: var(--muted); }
+.ce-ico { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--img-bg); }
+.ce-ico svg { width: 32px; height: 32px; fill: none; stroke: var(--primary); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.unsaved-note { border: 1.5px solid var(--deal); background: color-mix(in srgb, var(--deal) 8%, var(--surface)); display: grid; gap: 4px; }
+.unsaved-note b { color: var(--deal); }
+.unsaved-note p { margin: 0; font-size: 14px; line-height: 1.6; }

@@ -1850,8 +1850,9 @@
         if (!totals.lines.length) {
             const best = V.bestSellers(v());
             view.innerHTML = `<div class="wrap"><h1 class="page-title">${esc(t("السلة"))}</h1>
-                <div class="panel empty"><p>${esc(t("سلتك فارغة. اختر تصميمك وأضفه للسلة."))}</p><a class="btn btn-primary" href="${BASE}">${esc(t("تصفّح المنتجات"))}</a></div></div>
-                ${best.length ? V.rail(v(), { id: "best", title: ct("sales.best_title"), items: best }) : ""}`;
+                <div class="panel empty cart-empty"><span class="ce-ico" aria-hidden="true">${CART_ICON}</span><h2>${esc(t("سلتك فارغة"))}</h2><p>${esc(t("اختر تصميمك وأضفه للسلة، ونوصله لك."))}</p><a class="btn btn-primary" href="${BASE}">${esc(t("تصفّح المنتجات"))}</a></div></div>
+                ${V.tiles(v())}
+                ${best.length ? V.rail(v(), { id: "best", title: V.bestTitle(v()), items: best }) : ""}`;
             return;
         }
 
@@ -1912,7 +1913,7 @@
                                     if (!(cost > 0)) return `<span class="ok">${esc(t("مجاني"))}</span>`;
                                     return cost < Number(d.price) ? `<span class="ok"><s class="muted">${money(Number(d.price))}</s> ${money(cost)}</span>` : `<span>${money(cost)}</span>`;
                                 })()}</li>`).join("")}</ul>`}
-                                <div class="row total"><span>${esc(t("المجموع"))}</span><span>${money(totals.afterDiscount)}</span></div>
+                                <div class="row total"><span>${esc(t("المجموع قبل التوصيل"))}</span><span>${money(totals.afterDiscount)}</span></div>
                                 ${isBase() ? "" : `<div class="row muted"><span>${esc(t("بعملتك تقريبًا"))}</span><span>≈ ${local(totals.afterDiscount)}</span></div>`}
                             </div>
                             <div class="cart-actions">
@@ -2477,7 +2478,7 @@
             PTS.data = null;
         }
 
-        track("order");
+        if (saved) track("order");
         pixelSend("Purchase", tt.lines, { value: order.total, eventId: order.order_no });
         const message = orderMessage({ ...order, ship_kg: tt.kg });
         storage.set(KEYS.lastOrder, { order, message, payment: p, saved });
@@ -2708,6 +2709,7 @@
                     <span class="muted">${esc(t("رقم طلبك"))}</span>
                     <span class="order-no">${esc(order.order_no)}</span>
                 </div>
+                ${last.saved === false ? `<div class="panel unsaved-note" id="unsavedNote" role="alert"><b>${esc(t("طلبك لم يصل لمتجرنا بعد"))}</b><p>${esc(t("بسبب ضعف الاتصال لم نتمكن من تسجيل الطلب. أرسله الآن عبر واتساب بالزر أدناه حتى نؤكده معك، ونحاول إرساله تلقائياً أيضاً."))}</p></div>` : ""}
                 <div class="step">
                     <p>${esc(t("الخطوة الأخيرة:"))} ${esc(fill(ct("texts.thanks_text")))}</p>
                     ${wa ? `<a class="btn btn-wa btn-block" href="${esc(ATHR.waLink(cfg.order.whatsapp, message))}" target="_blank" rel="noopener">${V.waIcon()}${esc(t("أرسل الطلب عبر واتساب"))}</a>` : ""}
@@ -2737,6 +2739,15 @@
                 </div>
                 <a class="btn btn-ghost" href="${BASE}">${esc(t("العودة للمتجر"))}</a>
             </div>`;
+        if (last.saved === false) {
+            // نعيد المحاولة الآن، وإن نجحت نخفي التنبيه ونسجّل أن الطلب وصل
+            flushPendingOrders().then((sent) => {
+                if (!sent.includes(order.order_no)) return;
+                storage.set(KEYS.lastOrder, { ...last, saved: true });
+                track("order");
+                document.getElementById("unsavedNote")?.remove();
+            }).catch(() => {});
+        }
     }
 
     // =====================================================
@@ -3914,15 +3925,17 @@
     }
     async function flushPendingOrders() {
         let list = [];
-        try { list = JSON.parse(localStorage.getItem(PENDING_KEY) || "[]"); } catch { return; }
-        if (!list.length) return;
+        try { list = JSON.parse(localStorage.getItem(PENDING_KEY) || "[]"); } catch { return []; }
+        if (!list.length) return [];
         const left = [];
+        const sent = [];
         for (const it of list) {
             if (Date.now() - it.at > 7 * 864e5) continue;
-            try { await rest("orders", { method: "POST", body: it.order, timeout: 8000 }); }
-            catch (e) { if (String(e.code) !== "23505" && e.status !== 409) left.push(it); }
+            try { await rest("orders", { method: "POST", body: it.order, timeout: 8000 }); sent.push(it.order.order_no); }
+            catch (e) { if (String(e.code) !== "23505" && e.status !== 409) left.push(it); else sent.push(it.order.order_no); }
         }
         try { localStorage.setItem(PENDING_KEY, JSON.stringify(left)); } catch { /* */ }
+        return sent;
     }
     setTimeout(flushPendingOrders, 4000);
 
