@@ -263,7 +263,7 @@
         const [s, c, p, m] = await Promise.all([
             sb.from("store_settings").select("config,updated_at").eq("id", 1).maybeSingle(),
             sb.from("categories").select("id,name,name_en,slug,sort_order,description,description_en,image_url").order("sort_order", { ascending: true }),
-            sb.from("products").select("id,name,name_en,slug,price,old_price,category_id,image_url,is_available,is_visible,is_best_seller,is_new_arrival,description,description_en,color_id,sort_order,video_url,weight_g,stock,created_at").order("sort_order", { ascending: true }),
+            sb.from("products").select("id,name,name_en,slug,price,old_price,category_id,image_url,is_available,is_visible,is_best_seller,is_new_arrival,description,description_en,color_id,sort_order,video_url,weight_g,stock,created_at,components").order("sort_order", { ascending: true }),
             sb.from("product_media").select("product_id,media_type,media_url,sort_order").order("sort_order", { ascending: true })
         ]);
         const failed = [s, c, p, m].find((r) => r.error);
@@ -298,6 +298,7 @@
                 video_url: x.video_url || "",
                 weight_g: x.weight_g === null || x.weight_g === undefined ? null : Number(x.weight_g),
                 stock: x.stock === null || x.stock === undefined ? null : Number(x.stock),
+                components: Array.isArray(x.components) && x.components.length ? x.components.map((c) => ({ id: c.id, qty: Math.max(1, Math.floor(Number(c.qty) || 1)) })) : null,
                 media: media.get(x.id) || []
             }))
         };
@@ -540,9 +541,9 @@
         return `<label class="af"><span>${label}</span><input class="ai" type="${type}" data-bind="${path}" value="${esc(value ?? "")}"${placeholder ? ` placeholder="${esc(placeholder)}"` : ""}${dir ? ` dir="${dir}"` : ""}${max ? ` maxlength="${max}"` : ""}>${help ? `<small>${help}</small>` : ""}</label>`;
     }
 
-    function number(path, label, { step = "0.001", min = "0", help = "", placeholder = "" } = {}) {
+    function number(path, label, { step = "0.001", min = "0", help = "", placeholder = "", rerender = false } = {}) {
         const value = getPath(path);
-        return `<label class="af"><span>${label}</span><input class="ai" type="number" inputmode="decimal" step="${step}" min="${min}" data-bind="${path}" data-type="number" value="${value === null || value === undefined ? "" : esc(value)}"${placeholder ? ` placeholder="${esc(placeholder)}"` : ""}>${help ? `<small>${help}</small>` : ""}</label>`;
+        return `<label class="af"><span>${label}</span><input class="ai" type="number" inputmode="decimal" step="${step}" min="${min}" data-bind="${path}" data-type="number"${rerender ? " data-rerender" : ""} value="${value === null || value === undefined ? "" : esc(value)}"${placeholder ? ` placeholder="${esc(placeholder)}"` : ""}>${help ? `<small>${help}</small>` : ""}</label>`;
     }
 
     function area(path, label, { rows = 3, help = "", placeholder = "" } = {}) {
@@ -718,6 +719,7 @@
                         : `<p class="stock-state ${ATHR.stockOf(p) > 0 ? (ATHR.stockOf(p) <= (Number(cfg().sales.low_stock) || 0) ? "low" : "ok") : "out"}">${ATHR.stockOf(p) > 0 ? `متوفر: ${ATHR.stockOf(p)} قطعة${ATHR.stockOf(p) <= (Number(cfg().sales.low_stock) || 0) ? " · قربت تخلص" : ""}` : "نفد من المخزون (0)"}</p>`}
                 </div>
 
+                ${componentsBox(p, base)}
                 <div class="adm-card flat">
                     <h3>صور وفيديو إضافية</h3>
                     <ul class="media-list">
@@ -744,6 +746,32 @@
                 ${productLinkBox(p)}
                 <button class="ab ab-primary ab-block" type="button" data-a="close-sheet">تم</button>
             </div>`;
+    }
+
+    // باقة من عدة منتجات: التوفر والمخزون من المكونات، والخصم من مخزون كل مكوّن عند الطلب
+    function componentsBox(p, base) {
+        const comps = Array.isArray(p.components) ? p.components : [];
+        const others = [["", "اختر منتجاً"], ...A.draft.products.filter((x) => x.id !== p.id && x.is_visible !== false && !(x.components && x.components.length)).map((x) => [x.id, ATHR.productLabel(x, cfg())])];
+        const info = comps.length ? (() => {
+            const rows = comps.map((c) => ({ prod: A.draft.products.find((x) => x.id === c.id), qty: Math.max(1, Math.floor(Number(c.qty) || 1)) })).filter((r) => r.prod);
+            const sep = rows.reduce((sum, r) => sum + Number(r.prod.price) * r.qty, 0);
+            const avails = rows.map((r) => (ATHR.stockOf(r.prod) === null ? null : Math.floor(ATHR.stockOf(r.prod) / r.qty))).filter((x) => x !== null);
+            const out = rows.some((r) => r.prod.is_available === false || ATHR.stockOf(r.prod) === 0);
+            const save = r3(sep - Number(p.price));
+            return `<p class="adm-sentence">المكونات منفصلة: ${money(sep)} · سعر الباقة: ${money(p.price)}${save > 0 ? ` · التوفير الحقيقي ${money(save)}` : save < 0 ? ` · ⚠️ سعر الباقة أعلى من مجموع مكوناتها` : ""}</p>
+                <p class="stock-state ${out || avails.some((x) => x <= 0) ? "out" : "ok"}">${out || avails.some((x) => x <= 0) ? "غير متاحة: أحد مكوناتها نفد" : avails.length ? `تكفي مخزون المكونات لـ ${Math.min(...avails)} باقة` : "المكونات بلا تتبع مخزون"}</p>`;
+        })() : "";
+        return `<div class="adm-card flat comp-box">
+            <h3>🧩 باقة من عدة منتجات</h3>
+            <small class="adm-muted">اختياري. حدّد المنتجات والكميات داخل الباقة: يرتبط توفرها بمخزون مكوناتها، ولا تُباع إذا نفد أحدها، ويُخصم من مخزون كل مكوّن عند الطلب. مخزون الباقة نفسها يُتجاهل. المكونات يجب أن تكون منتجات ظاهرة في المتجر.</small>
+            <ul class="lst">${comps.map((c, i) => `<li class="lst-row">
+                ${select(`${base}.components.${i}.id`, "المنتج", others, { rerender: true })}
+                <label class="af sm"><span>الكمية</span><input class="ai" type="number" inputmode="numeric" step="1" min="1" data-bind="${base}.components.${i}.qty" data-type="number" data-rerender value="${esc(c.qty ?? 1)}"></label>
+                <button type="button" class="ab-mini danger" data-comp-del="${esc(p.id)}" data-i="${i}">حذف</button>
+            </li>`).join("")}</ul>
+            ${comps.length < 8 ? `<button class="ab ab-ghost ab-sm" type="button" data-comp-add="${esc(p.id)}">+ إضافة منتج للباقة</button>` : ""}
+            ${info}
+        </div>`;
     }
 
     // رابط صفحة المنتج للمشاركة في إنستغرام وتيك توك وواتساب
@@ -893,6 +921,7 @@
             video_url: "",
             weight_g: Number(cfg().order.default_weight_g) || 400,
             stock: null,
+            components: null,
             media: []
         };
     }
@@ -1504,7 +1533,7 @@
             A.ordersLoading = true;
             loadOrders().catch(() => {}).then(() => { A.ordersLoading = false; if (A.view === "admin" && A.tab === "offers") renderTab({ keepScroll: true }); });
         }
-        const { volumeCard, bundlesCard } = offersEditors();
+        const { volumeCard, bundlesCard, offersCard } = offersEditors();
         return card("📊 تقرير العروض", offersReport(A.offersDays), "الأرقام من طلباتك الفعلية غير المخفية. الربحية لا تُحسب لأن تكلفة المنتجات غير مسجّلة، ولن أعرض رقماً مخترعاً.")
             + card("⚖️ قواعد تطبيق الخصومات", `<ol class="dash-list rules">
                 <li><span>1. خصم الباقة وخصم الكمية لا يجتمعان: يُطبَّق الأكبر للزبون.</span></li>
@@ -1513,7 +1542,7 @@
                 <li><span>4. الأسعار الأصلية تبقى كما هي، والخصم يظهر سطراً مستقلاً في السلة والطلب.</span></li>
                 <li><span>5. الخادم يعيد حساب كل خصم عند إرسال الطلب، فلا يمكن التلاعب به. ولا يُباع منتج نفد مخزونه.</span></li>
             </ol>`)
-            + couponsCard() + bundlesCard + volumeCard
+            + couponsCard() + offersCard + bundlesCard + volumeCard
             + card("🚚 التوصيل المجاني", `<p class="adm-sentence">${cfg().order.free_enabled && Number(cfg().order.free_min) > 0 ? `مفعّل للطلبات من ${esc(money(cfg().order.free_min))}.` : "متوقف حالياً."}</p><button class="ab ab-soft ab-sm" type="button" data-tab="order">تعديل من «الطلب والتوصيل»</button>`);
     }
 
@@ -1552,7 +1581,32 @@
                 <ul class="items">${bundles}</ul>
                 ${s.bundles.length < 12 ? `<button class="ab ab-ghost ab-sm" type="button" data-add-item="config.sales.bundles">+ إضافة باقة</button>` : ""}`,
                 "الخصم يُطبَّق تلقائياً في السلة ويدخل في رسالة واتساب، ويُحسب قبل حد التوصيل المجاني.");
-        return { volumeCard, bundlesCard };
+        const offs = s.offers || [];
+        const offUse = (o) => {
+            if (!A.ordersLoaded || !o.name) return "";
+            const list = liveOrders().filter((x) => x.discount_label === o.name);
+            return `<p class="adm-muted">الاستخدام: ${ordersAr(list.length)}${list.length ? ` · مبيعات ${money(list.reduce((a, x) => a + Number(x.total || 0), 0))}` : ""}</p>`;
+        };
+        const catOpts = [["", "كل المنتجات"], ...A.draft.categories.map((x) => [x.id, x.name])];
+        const offerSentence = (o) => (o.type === "multi" && o.qty >= 2 && o.price !== "" && o.price !== null ? `اشترِ ${o.qty} قطع بـ ${money(o.price)} فقط (بدل مجموع أسعارها)` : o.type === "spend" && Number(o.min_total) > 0 ? `خصم ${Number(o.pct) || 0}% عند الشراء بـ ${money(o.min_total)} أو أكثر` : "");
+        const offersList = offs.map((o, i) => `<li class="item-card${o.enabled ? "" : " off"}">
+            ${toggle(`config.sales.offers.${i}.enabled`, o.enabled ? "مفعّل" : "متوقف", { rerender: true })}
+            ${text(`config.sales.offers.${i}.name`, "اسم العرض (يظهر للزبون في السلة)", { placeholder: "مثال: 3 أكواب بـ 10 ر.ع", max: "60" })}
+            ${select(`config.sales.offers.${i}.type`, "نوع العرض", [["multi", "اشترِ عدداً من القطع بسعر خاص"], ["spend", "خصم عند بلوغ مبلغ معين"]], { rerender: true })}
+            ${o.type === "spend"
+                ? `<div class="two">${number(`config.sales.offers.${i}.min_total`, "المبلغ المطلوب (ر.ع)", { step: "0.5", min: "0", rerender: true })}${number(`config.sales.offers.${i}.pct`, "نسبة الخصم %", { step: "1", min: "1", rerender: true })}</div>`
+                : `<div class="two">${number(`config.sales.offers.${i}.qty`, "عدد القطع", { step: "1", min: "2", rerender: true })}${number(`config.sales.offers.${i}.price`, "السعر الإجمالي للمجموعة (ر.ع)", { step: "0.1", min: "0", rerender: true })}</div>`}
+            <label class="af"><span>ينطبق على</span><select class="ai" data-offer-scope="${i}">${catOpts.map(([v, l]) => `<option value="${esc(v)}"${(o.category_ids || [])[0] === v || (!v && !(o.category_ids || []).length) ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+            <div class="two">${text(`config.sales.offers.${i}.starts`, "يبدأ في (اختياري)", { type: "date" })}${text(`config.sales.offers.${i}.ends`, "ينتهي في (اختياري)", { type: "date" })}</div>
+            ${offerSentence(o) ? `<p class="adm-sentence">${esc(offerSentence(o))}</p>` : ""}
+            ${offUse(o)}
+            ${listControls("config.sales.offers", i, offs.length)}
+        </li>`).join("");
+        const offersCard = card("🏷️ عروض زيادة قيمة الطلب", `
+            <ul class="items">${offersList}</ul>
+            ${offs.length < 8 ? `<button class="ab ab-ghost ab-sm" type="button" data-add-item="config.sales.offers">+ إضافة عرض</button>` : ""}`,
+            "تُطبَّق تلقائياً في السلة. لا تجتمع مع خصم الباقات والكمية: يُطبَّق الأكبر للزبون فقط. الخادم يعيد حسابها عند الطلب. الحفظ يحتاج «نشر التغييرات». في «اشترِ N بسعر خاص» تُجمَّع القطع الأعلى سعراً أولاً.");
+        return { volumeCard, bundlesCard, offersCard };
     }
 
     // =====================================================
@@ -4149,6 +4203,7 @@
         "config.order.governorates": () => "",
         "config.order.payments": () => ({ id: ATHR.uid("p-"), enabled: false, name: "", type: "other", note: "", bank: { number: "", bank: "", holder: "", account: "", swift: "", iban: "" }, link: "" }),
         "config.sales.bundles": () => ({ id: ATHR.uid("b-"), enabled: true, a: "", b: "", pct: 10 }),
+        "config.sales.offers": () => ({ id: ATHR.uid("o-"), enabled: true, type: "multi", name: "", qty: 3, price: "", min_total: "", pct: 10, starts: "", ends: "", product_ids: [], category_ids: [] }),
         "config.sales.trust_custom": () => "",
         "config.sales.volume.tiers": () => ({ min: 4, pct: 15 }),
         "config.contact.reviews": () => ({ id: ATHR.uid("r-"), name: "", text: "", stars: 5, images: [], video: "" })
@@ -4393,6 +4448,11 @@
         }
         if (t.closest && t.closest("#couponForm")) {
             couponFormInput(t);
+            return;
+        }
+        if (t.dataset.offerScope !== undefined) {
+            const o = (cfg().sales.offers || [])[Number(t.dataset.offerScope)];
+            if (o) { o.category_ids = t.value ? [t.value] : []; o.product_ids = []; afterChange(); }
             return;
         }
         if (t.id === "offerSkip" && A.offer) {
@@ -4752,6 +4812,16 @@
                 afterChange();
                 if (path === "categories") toast("حُذف القسم من المسودة. اضغط «نشر التغييرات» ليختفي من المتجر");
             });
+            return;
+        }
+        if (d.compAdd) {
+            const p = A.draft.products.find((x) => x.id === d.compAdd);
+            if (p) { if (!Array.isArray(p.components)) p.components = []; p.components.push({ id: "", qty: 1 }); afterChange({ sheet: true }); }
+            return;
+        }
+        if (d.compDel) {
+            const p = A.draft.products.find((x) => x.id === d.compDel);
+            if (p && Array.isArray(p.components)) { p.components.splice(Number(d.i), 1); if (!p.components.length) p.components = null; afterChange({ sheet: true }); }
             return;
         }
         if (d.addItem) {
@@ -5194,6 +5264,32 @@
             if (!String(s.name || "").trim() || !ATHR.isUrl(s.url)) add("texts", `رابط تواصل اجتماعي غير صحيح${s.name ? ` («${s.name}»)` : ""}.`);
         });
 
+        A.draft.products.filter((p) => Array.isArray(p.components) && p.components.length).forEach((p) => {
+            const label = p.name || "منتج بدون اسم";
+            const ids = p.components.map((x) => x.id);
+            if (ids.some((id) => !id)) add("products", `${label}: في الباقة مكوّن بدون منتج.`);
+            if (new Set(ids).size !== ids.length) add("products", `${label}: منتج مكرر داخل الباقة.`);
+            p.components.forEach((x) => {
+                const comp = A.draft.products.find((q) => q.id === x.id);
+                if (x.id && !comp) add("products", `${label}: مكوّن محذوف.`);
+                else if (comp && x.id === p.id) add("products", `${label}: الباقة لا تحتوي نفسها.`);
+                else if (comp && comp.is_visible === false) add("products", `${label}: المكوّن «${comp.name}» مخفي، أظهره أو أزله.`);
+                else if (comp && Array.isArray(comp.components) && comp.components.length) add("products", `${label}: المكوّن «${comp.name}» باقة أيضاً، غير مسموح.`);
+                if (!(Number(x.qty) >= 1)) add("products", `${label}: كمية مكوّن غير صحيحة.`);
+            });
+        });
+        (c.sales.offers || []).filter((o) => o.enabled).forEach((o, i) => {
+            const n = `العرض ${i + 1}`;
+            if (o.type === "multi") {
+                if (!(Number.isInteger(o.qty) && o.qty >= 2 && o.qty <= 20)) add("offers", `${n}: عدد القطع من 2 إلى 20.`);
+                if (!(Number(o.price) >= 0) || o.price === "" || o.price === null) add("offers", `${n}: اكتب السعر الخاص.`);
+            } else if (o.type === "spend") {
+                if (!(Number(o.min_total) > 0)) add("offers", `${n}: اكتب المبلغ المطلوب.`);
+                if (!(Number(o.pct) >= 1 && Number(o.pct) <= 90)) add("offers", `${n}: نسبة الخصم من 1 إلى 90.`);
+            } else add("offers", `${n}: اختر نوع العرض.`);
+            if (!String(o.name || "").trim()) add("offers", `${n}: اكتب اسماً يظهر للزبون.`);
+            if (o.starts && o.ends && o.starts > o.ends) add("offers", `${n}: تاريخ البداية بعد النهاية.`);
+        });
         c.sales.bundles.filter((b) => b.enabled).forEach((b, i) => {
             if (!b.a || !b.b) add("offers", `الباقة ${i + 1} ينقصها منتج.`);
             else if (b.a === b.b) add("offers", `الباقة ${i + 1}: المنتجان متطابقان.`);
@@ -5373,6 +5469,7 @@
                 video_url: p.video_url || null,
                 weight_g: Number(p.weight_g) > 0 ? Math.round(Number(p.weight_g)) : null,
                 stock: ATHR.stockOf(p),
+                components: Array.isArray(p.components) && p.components.length ? p.components.filter((c) => c.id).map((c) => ({ id: c.id, qty: Math.max(1, Math.floor(Number(c.qty) || 1)) })) : null,
                 sort_order: i + 1
             }));
             for (let i = 0; i < prodRows.length; i += 100) {

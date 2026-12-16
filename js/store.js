@@ -373,7 +373,7 @@
         S.categories = (data.categories || []).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
         const sorted = (data.products || []).filter((p) => p.is_visible !== false)
             .slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-        S.products = ATHR.assignSlugs(sorted, S.config);
+        S.products = ATHR.applyComponents(ATHR.assignSlugs(sorted, S.config));
         S.reviews = data.reviews || [];
         S.proof = data.proof && data.proof.p ? data.proof : null;
         S.loaded = true;
@@ -386,7 +386,7 @@
     }
 
     async function fetchData() {
-        const productCols = "id,name,name_en,slug,price,old_price,category_id,image_url,thumb_url,is_available,is_visible,is_best_seller,is_new_arrival,description,description_en,color_id,sort_order,video_url,weight_g,stock,created_at";
+        const productCols = "id,name,name_en,slug,price,old_price,category_id,image_url,thumb_url,is_available,is_visible,is_best_seller,is_new_arrival,description,description_en,color_id,sort_order,video_url,weight_g,stock,created_at,components";
         const [settings, categories, products, reviews, proof] = await Promise.all([
             rest("store_settings?select=config&id=eq.1"),
             rest("categories?select=id,name,name_en,slug,sort_order,image_url,description,description_en&order=sort_order.asc"),

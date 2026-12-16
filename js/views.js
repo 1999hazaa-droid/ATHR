@@ -1038,6 +1038,12 @@
         if (v.cfg.sales.volume && v.cfg.sales.volume.enabled && tiers.length) {
             items.push(`<li><div><b>${esc(t("خصم الكمية"))}</b><span>${esc(tiers.map((x) => t("{n} قطع أو أكثر: خصم {pct}%", { n: x.min, pct: x.pct })).join(" · "))}</span></div></li>`);
         }
+        const today = ATHR.todayMuscat();
+        (v.cfg.sales.offers || []).filter((x) => x.enabled && String(x.name || "").trim() && !((x.starts && x.starts > today) || (x.ends && x.ends < today))).forEach((x) => {
+            const rule = x.type === "multi" && Number(x.qty) >= 2 && x.price !== "" && x.price !== null ? t("اشترِ {n} قطع بـ {price}", { n: x.qty, price: local(v, x.price) }) : x.type === "spend" && Number(x.min_total) > 0 ? t("خصم {pct}% عند الشراء بـ {amount} أو أكثر", { pct: Number(x.pct) || 0, amount: local(v, x.min_total) }) : "";
+            if (!rule) return;
+            items.push(`<li><div><b>${esc(x.name)}</b><span>${esc(rule)}${x.ends ? ` · ${esc(t("ينتهي {date}", { date: ATHR.muscatParts(x.ends + "T12:00:00+04:00").date }))}` : ""}</span></div></li>`);
+        });
         if (free) items.push(`<li><div><b>${esc(t("توصيل مجاني"))}</b><span>${esc(free)}</span></div></li>`);
         if (!items.length) return "";
         return `<section class="offers-strip wrap" id="offers" aria-label="${esc(t("العروض الحالية"))}"><h2>${esc(t("العروض الحالية"))}</h2><ul>${items.join("")}</ul></section>`;

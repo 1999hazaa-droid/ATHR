@@ -153,6 +153,7 @@ const ATHR_DEFAULTS = {
         free_during: "أضف {left} أخرى: التوصيل للمكتب يصير مجاني وللبيت بـ{home}",
         free_done: "مبروك! التوصيل للمكتب مجاني وللبيت بـ{home}",
         bundles: [],
+        offers: [],
         related_show: true,
         related_title: "منتجات قد تعجبك",
         related_count: 4,
@@ -517,12 +518,49 @@ ATHR.computeCart = function (cartItems, products, config, country = "OM") {
         discountLabel = "خصم الباقة";
     }
 
+    // عروض تلقائية: «قطع بسعر خاص» و«خصم عند مبلغ». يُطبَّق الأكبر فقط، كما في الخادم.
+    const today = ATHR.todayMuscat();
+    let offerBest = null;
+    (config.sales.offers || []).forEach((o) => {
+        if (!o.enabled || (o.starts && o.starts > today) || (o.ends && o.ends < today)) return;
+        const pids = o.product_ids || [];
+        const cids = o.category_ids || [];
+        const all = !pids.length && !cids.length;
+        const units = [];
+        let elig = 0;
+        lines.forEach((l) => {
+            if (all || pids.includes(l.product.id) || (l.product.category_id && cids.includes(l.product.category_id))) {
+                for (let k = 0; k < l.qty; k++) units.push(Number(l.product.price));
+                elig += l.total;
+            }
+        });
+        units.sort((x, y) => y - x);
+        let cand = 0;
+        if (o.type === "spend") {
+            const min = Number(o.min_total) || 0;
+            if (min > 0 && elig >= min) cand = elig * Math.min(Math.max(Number(o.pct) || 0, 0), 90) / 100;
+        } else if (o.type === "multi") {
+            const n = Math.round(Number(o.qty)) || 0;
+            const sp = o.price === "" || o.price === null || o.price === undefined ? -1 : Number(o.price);
+            if (n >= 2 && sp >= 0) {
+                for (let i = 0; i + n <= units.length; i += n) cand += Math.max(0, units.slice(i, i + n).reduce((x, y) => x + y, 0) - sp);
+            }
+        }
+        cand = round3(cand);
+        if (cand > (offerBest ? offerBest.amount : 0)) offerBest = { offer: o, amount: cand };
+    });
+    if (offerBest && offerBest.amount > discount) {
+        discount = offerBest.amount;
+        discountType = "offer";
+        discountLabel = String(offerBest.offer.name || "").trim().slice(0, 60) || "عرض خاص";
+    }
+
     const afterDiscount = Math.max(0, round3(subtotal - discount));
     const freeMin = Number(config.order.free_min) || 0;
     const freeEligible = Boolean(config.order.free_enabled) && freeMin > 0 && ATHR.freeAppliesTo(config, country);
     const freeShipping = freeEligible && afterDiscount >= freeMin;
     const leftForFree = freeEligible ? Math.max(0, round3(freeMin - afterDiscount)) : 0;
-    const bundleHints = discountType === "volume" ? [] : hints;
+    const bundleHints = discountType === "volume" || discountType === "offer" ? [] : hints;
 
     return {
         lines, subtotal, discount, discountType, discountLabel, discountPct: discountType === "volume" ? volume.tier.pct : 0, afterDiscount,
@@ -1158,6 +1196,29 @@ ATHR.thumb = function (url, size = "s") {
 };
 
 // روابط مؤقتة للمنتجات التي ليس لها رابط محفوظ (نفس النتيجة في المتصفح وسكربت البناء)
+// باقة بمكونات: توفّرها ومخزونها من مكوناتها (نسخ جديدة، لا نغيّر الأصل). المكونات المخفية لا تظهر هنا، والخادم يتحقق منها عند الطلب.
+ATHR.applyComponents = function (products) {
+    const byId = new Map(products.map((p) => [p.id, p]));
+    return products.map((p) => {
+        if (!Array.isArray(p.components) || !p.components.length) return p;
+        let out = false;
+        let avail = null;
+        p.components.forEach((c) => {
+            const cp = byId.get(c.id);
+            if (!cp) return;
+            const need = Math.max(1, Math.floor(Number(c.qty) || 1));
+            if (cp.is_available === false) out = true;
+            const st = ATHR.stockOf(cp);
+            if (st !== null) {
+                if (st < need) out = true;
+                avail = avail === null ? Math.floor(st / need) : Math.min(avail, Math.floor(st / need));
+            }
+        });
+        if (out) return { ...p, is_available: false, stock: 0 };
+        return avail === null ? p : { ...p, stock: avail };
+    });
+};
+
 ATHR.assignSlugs = function (products, config) {
     const taken = new Set(products.map((p) => p.slug).filter(Boolean));
     return products.map((p) => {
