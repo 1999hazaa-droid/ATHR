@@ -2921,6 +2921,50 @@
         ["categories", "id"], ["products", "id"], ["product_media", "id"], ["store_settings", "id"], ["coupons", "code"],
         ["orders", "id"], ["customers", "phone"], ["reviews", "id"], ["restock_requests", "product_id"], ["product_stats", "product_id"], ["stats_daily", "day"]
     ];
+    // جداول إضافية (تسويق/تكاليف/إعلانات): لو فشل جدول منها ما تتعطل النسخة
+    const BACKUP_EXTRA = [["product_costs", "product_id"], ["campaigns", "id"], ["campaign_sends", "id"], ["message_templates", "id"], ["abandoned_carts", "id"], ["ad_campaigns", "id"], ["ad_stats_daily", "day"], ["admin_log", "id"]];
+
+    const b64 = (buf) => { let s = ""; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+    const unb64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+    async function sha256Hex(text) {
+        const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+        return Array.from(new Uint8Array(h)).map((x) => x.toString(16).padStart(2, "0")).join("");
+    }
+    async function bkKey(pass, salt) {
+        const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+        return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 250000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    }
+    async function bkEncrypt(obj, pass) {
+        const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+        const key = await bkKey(pass, salt);
+        const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
+        return { app: "athr", version: 2, encrypted: true, cipher: "AES-256-GCM/PBKDF2-SHA256", salt: b64(salt), iv: b64(iv), data: b64(ct) };
+    }
+    async function bkDecrypt(file, pass) {
+        const key = await bkKey(pass, unb64(file.salt));
+        const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(file.iv) }, key, unb64(file.data));
+        return JSON.parse(new TextDecoder().decode(pt));
+    }
+    // فحص استرجاع بدون أي كتابة: يفك التشفير ويطابق البصمة والأعداد
+    async function verifyBackupFile(file) {
+        try {
+            let j = JSON.parse(await file.text());
+            if (j.encrypted) {
+                const pass = window.prompt("كلمة سر النسخة:");
+                if (!pass) return toast("تم الإلغاء");
+                try { j = await bkDecrypt(j, pass); } catch { return toast("❌ كلمة السر غلط أو الملف تالف"); }
+            }
+            if (!j || j.app !== "athr" || !j.tables) return toast("❌ هذا مو ملف نسخة صحيح");
+            const sum = await sha256Hex(JSON.stringify(j.tables));
+            const okSum = !j.sha256 || j.sha256 === sum;
+            const okCnt = Object.entries(j.counts || {}).every(([k, n]) => (j.tables[k] || []).length === n);
+            toast(okSum && okCnt ? `✅ النسخة سليمة وقابلة للاسترجاع (${countsLine(j.counts)}) — ما انكتب شي` : "❌ النسخة تالفة: البصمة أو الأعداد ما تطابق");
+        } catch { toast("❌ تعذّرت قراءة الملف"); }
+    }
+    document.addEventListener("change", (e) => {
+        const inp = e.target && e.target.matches && e.target.matches("[data-bk-verify]") ? e.target : null;
+        if (inp && inp.files && inp.files[0]) { verifyBackupFile(inp.files[0]); inp.value = ""; }
+    });
     const BACKUP_KINDS = { auto: "تلقائية", manual: "يدوية", "pre-restore": "قبل الاسترجاع" };
 
     function bkDays(iso) {
@@ -3002,6 +3046,7 @@
                 </div>
                 <button class="ab ab-primary ab-block" type="button" data-a="backup-download" id="bkDownload">⬇️ نزّل نسخة كاملة الحين</button>
                 <p class="adm-muted" id="bkLast">${lastLine}</p>
+                <label class="ab ab-soft ab-block">🔍 افحص ملف نسخة (بدون استرجاع)<input type="file" accept=".json,application/json" data-bk-verify hidden></label>
                 ${server === null ? "" : `
                 <h3 class="bk-title">نسخ يومية تلقائية (3 الفجر)</h3>
                 <button class="ab ab-soft ab-sm" type="button" data-a="backup-now">خذ نسخة الحين</button>
@@ -3020,15 +3065,22 @@
         try {
             const tables = {};
             for (const [t, order] of BACKUP_TABLES) tables[t] = await fetchAllRows(t, order);
+            const skipped = [];
+            for (const [t, order] of BACKUP_EXTRA) { try { tables[t] = await fetchAllRows(t, order); } catch { skipped.push(t); } }
             try { const ex = await finCall({ action: "get", doc: "expenses" }); tables.expenses = (ex.data && ex.data.items) || []; } catch { /* المصاريف اختيارية في النسخة */ }
             const counts = Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.length]));
-            saveJsonFile({ app: "athr", version: 1, source: "admin-download", taken_at: new Date().toISOString(), counts, tables }, `roa-backup-${fileStamp()}.json`);
+            const sha256 = await sha256Hex(JSON.stringify(tables));
+            const payload = { app: "athr", version: 2, source: "admin-download", taken_at: new Date().toISOString(), counts, sha256, skipped, tables };
+            const pass = window.prompt("اختياري: اكتب كلمة سر لتشفير النسخة (اتركها فاضية لنسخة بدون تشفير). احفظ الكلمة — بدونها ما تنفتح النسخة.");
+            if (pass && pass.length < 6) { toast("كلمة السر قصيرة (6 أحرف على الأقل)"); throw new Error("short"); }
+            if (pass) saveJsonFile(await bkEncrypt(payload, pass), `roa-backup-${fileStamp()}.enc.json`);
+            else saveJsonFile(payload, `roa-backup-${fileStamp()}.json`);
             storage.set(BACKUP_KEY, { at: new Date().toISOString(), counts });
             toast("نزلت النسخة الكاملة ✓ احفظها في الملفات");
             if ($("#bkLast")) $("#bkLast").innerHTML = `آخر نسخة كاملة نزّلتها: <b>اليوم</b> (${esc(countsLine(counts))})`;
             renderHomeHint();
         } catch (error) {
-            toast("تعذّر تجهيز النسخة، تأكد من الاتصال وحاول مرة ثانية");
+            if (!(error && error.message === "short")) toast("تعذّر تجهيز النسخة، تأكد من الاتصال وحاول مرة ثانية");
         }
         if (btn) { btn.disabled = false; btn.textContent = "⬇️ نزّل نسخة كاملة الحين"; }
     }
