@@ -2976,3 +2976,52 @@ img.omr.omr-w { filter: brightness(0) invert(1); }
 .gift-hub + .section { margin-top: 6px; }
 html.tpl-minimal .gp-feats i { background: var(--img-bg); }
 html.tpl-luxe .gp-feats i { background: rgba(233, 211, 163, .16); }
+
+/* =====================================================
+   صفحة المنتج: تكبير الصور، الشارات، المخزون، الوصف المنظّم، الإهداء
+===================================================== */
+.stage-zoom { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; display: flex; align-items: flex-end; justify-content: flex-start; -webkit-tap-highlight-color: transparent; }
+.stage-zoom svg { width: 34px; height: 34px; margin: 10px; padding: 7px; border-radius: 50%; background: rgba(255, 255, 255, .86); fill: none; stroke: #23120D; stroke-width: 1.9; stroke-linecap: round; box-shadow: 0 1px 6px rgba(0, 0, 0, .18); }
+.stage-nav, .stage-count { z-index: 2; }
+.stage-badges { position: absolute; top: 10px; inset-inline-start: 10px; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+.stage-badges .badge { position: static; font-size: 13px; padding: 4px 11px; }
+.badge.new { background: var(--accent); color: #fff; }
+.pchip.new { color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+
+.pdp-stock { display: flex; align-items: center; gap: 8px; margin: 2px 0 -2px; font-size: 14px; font-weight: 700; }
+.pdp-stock i { width: 9px; height: 9px; border-radius: 50%; background: currentColor; flex-shrink: 0; box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 18%, transparent); }
+.pdp-stock.ok { color: var(--ok); }
+.pdp-stock.low { color: var(--deal); }
+
+.pdp-desc.rich { white-space: normal; display: grid; gap: 10px; }
+.pdp-desc.rich p { margin: 0; }
+.pd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; color: var(--text); }
+.pd-list li { display: flex; gap: 8px; align-items: flex-start; font-size: 14.5px; line-height: 1.6; }
+.pd-list svg { width: 17px; height: 17px; flex-shrink: 0; margin-top: 3px; fill: none; stroke: var(--ok); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.pd-specs { margin: 0; display: grid; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+.pd-specs div { display: grid; grid-template-columns: minmax(80px, 34%) 1fr; gap: 10px; padding: 9px 12px; font-size: 14px; }
+.pd-specs div + div { border-top: 1px solid var(--line); }
+.pd-specs dt { color: var(--muted); font-weight: 600; }
+.pd-specs dd { margin: 0; color: var(--text); font-weight: 600; }
+
+.gift-feats { list-style: none; margin: 8px 2px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.gift-feats li { display: inline-flex; align-items: center; gap: 4px; }
+.gift-feats svg { width: 14px; height: 14px; fill: none; stroke: var(--ok); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* عارض الصور بملء الشاشة */
+.lb { position: fixed; inset: 0; z-index: 400; background: rgba(12, 8, 6, .94); display: flex; flex-direction: column; }
+.lb[hidden] { display: none; }
+html.lb-open { overflow: hidden; }
+.lb-top { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; color: #fff; flex-shrink: 0; }
+.lb-count { font-size: 14px; font-weight: 700; opacity: .85; }
+.lb-btn, .lb-nav { width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .16); color: #fff; display: grid; place-items: center; padding: 0; }
+.lb-btn svg, .lb-nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.lb-view { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: center; overscroll-behavior: contain; touch-action: pan-x pan-y pinch-zoom; }
+.lb-view img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; user-select: none; -webkit-user-drag: none; }
+.lb-view.zoomed { place-items: start; }
+.lb-view.zoomed img { max-width: none; max-height: none; width: 200%; cursor: zoom-out; }
+@media (min-width: 860px) { .lb-view.zoomed img { width: 150%; } }
+.lb-nav { position: absolute; top: 50%; transform: translateY(-50%); }
+.lb-nav.prev { inset-inline-start: 10px; }
+.lb-nav.next { inset-inline-end: 10px; }
+[dir="ltr"] .lb-nav svg { transform: scaleX(-1); }

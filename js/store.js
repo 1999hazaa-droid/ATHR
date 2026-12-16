@@ -1415,6 +1415,8 @@
                 ${item.type === "video"
                     ? `<video src="${esc(item.url)}" controls playsinline autoplay muted loop></video>`
                     : `<img src="${esc(ATHR.thumb(item.url, "m"))}" alt="${esc(label)}${i ? ` (${i + 1})` : ""}" width="800" height="1000">`}
+                ${item.type === "video" ? "" : V.zoomBtn()}
+                ${V.pdpBadges(v(), p)}
                 <button class="stage-nav prev" type="button" data-gal="-1" aria-label="${esc(t("السابق"))}">${arrow("prev")}</button>
                 <button class="stage-nav next" type="button" data-gal="1" aria-label="${esc(t("التالي"))}">${arrow("next")}</button>
                 <span class="stage-count">${esc(t("{i} من {n}", { i: i + 1, n: items.length }))}</span>
@@ -1434,6 +1436,76 @@
             if (Math.abs(dx) > 40) moveGallery(dx > 0 ? 1 : -1);
         });
     }
+
+    // تكبير صور المنتج: شاشة كاملة، تنقل بالأسهم أو السحب، وضغطة على الصورة تكبّرها (وتقدر تتحرك داخلها)
+    let lbIndex = 0;
+    function lbItems() { return gallery.items.filter((x) => x.type === "image"); }
+    function openLightbox() {
+        const items = lbItems();
+        if (!items.length) return;
+        const cur = gallery.items[gallery.index];
+        lbIndex = Math.max(0, items.findIndex((x) => cur && x.url === cur.url));
+        let el = document.getElementById("lb");
+        if (!el) {
+            el = document.createElement("div");
+            el.id = "lb";
+            el.className = "lb";
+            el.setAttribute("role", "dialog");
+            el.setAttribute("aria-modal", "true");
+            el.setAttribute("aria-label", t("صور المنتج"));
+            document.body.appendChild(el);
+        }
+        el.hidden = false;
+        document.documentElement.classList.add("lb-open");
+        lbRender();
+        const close = el.querySelector("[data-lb-close]");
+        if (close) close.focus({ preventScroll: true });
+    }
+    function lbRender() {
+        const el = document.getElementById("lb");
+        if (!el) return;
+        const items = lbItems();
+        const n = items.length;
+        lbIndex = ((lbIndex % n) + n) % n;
+        const arrow = (dir) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${dir === "prev" ? "M9 5l7 7-7 7" : "M15 5l-7 7 7 7"}"/></svg>`;
+        el.innerHTML = `<div class="lb-top"><span class="lb-count">${n > 1 ? esc(t("{i} من {n}", { i: lbIndex + 1, n })) : ""}</span>
+                <button class="lb-btn" type="button" data-lb-close aria-label="${esc(t("إغلاق"))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+            <div class="lb-view" id="lbView"><img src="${esc(items[lbIndex].url)}" alt="" draggable="false"></div>
+            ${n > 1 ? `<button class="lb-nav prev" type="button" data-lb="-1" aria-label="${esc(t("السابق"))}">${arrow("prev")}</button><button class="lb-nav next" type="button" data-lb="1" aria-label="${esc(t("التالي"))}">${arrow("next")}</button>` : ""}`;
+        const view = el.querySelector("#lbView");
+        const img = view.querySelector("img");
+        let startX = null;
+        // الأصل بجودة عالية، وإن تعذّر تحميله نعرض النسخة المتوسطة
+        img.addEventListener("error", () => { const m = ATHR.thumb(items[lbIndex].url, "m"); if (img.getAttribute("src") !== m) img.setAttribute("src", m); }, { once: true });
+        img.addEventListener("click", () => { view.classList.toggle("zoomed"); if (view.classList.contains("zoomed")) { view.scrollLeft = (view.scrollWidth - view.clientWidth) / 2; view.scrollTop = (view.scrollHeight - view.clientHeight) / 2; } });
+        view.addEventListener("touchstart", (e) => { startX = e.touches.length === 1 && !view.classList.contains("zoomed") ? e.touches[0].clientX : null; }, { passive: true });
+        view.addEventListener("touchend", (e) => {
+            if (startX === null) return;
+            const dx = e.changedTouches[0].clientX - startX;
+            startX = null;
+            if (Math.abs(dx) > 50) lbMove(dx > 0 ? 1 : -1);
+        });
+    }
+    function lbMove(step) { if (lbItems().length > 1) { lbIndex += step; lbRender(); } }
+    function closeLightbox() {
+        const el = document.getElementById("lb");
+        if (!el || el.hidden) return;
+        el.hidden = true;
+        el.innerHTML = "";
+        document.documentElement.classList.remove("lb-open");
+        // الصورة التي وقفت عندها تصير الظاهرة في المعرض
+        const items = lbItems();
+        const idx = gallery.items.findIndex((x) => items[lbIndex] && x.url === items[lbIndex].url);
+        if (idx >= 0 && idx !== gallery.index) { gallery.index = idx; const p = productById(gallery.product); if (p) renderGallery(p); }
+    }
+    document.addEventListener("keydown", (e) => {
+        const el = document.getElementById("lb");
+        if (!el || el.hidden) return;
+        if (e.key === "Escape") closeLightbox();
+        else if (e.key === "ArrowLeft") lbMove(document.dir === "rtl" || document.documentElement.dir === "rtl" ? 1 : -1);
+        else if (e.key === "ArrowRight") lbMove(document.dir === "rtl" || document.documentElement.dir === "rtl" ? -1 : 1);
+    });
+    window.addEventListener("popstate", () => closeLightbox());
 
     function moveGallery(step) {
         const n = gallery.items.length;
@@ -3225,6 +3297,9 @@
             });
             return;
         }
+        if (d.zoom !== undefined) { openLightbox(); return; }
+        if (d.lbClose !== undefined) { closeLightbox(); return; }
+        if (d.lb) { lbMove(Number(d.lb)); return; }
         if (d.gal) { moveGallery(Number(d.gal)); return; }
         if (d.galTo) {
             gallery.index = Number(d.galTo);

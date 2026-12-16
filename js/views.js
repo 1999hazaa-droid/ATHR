@@ -602,6 +602,7 @@
                     : t("مجاني للطلبات من {free} أو أكثر", { free: money(v, cfg.order.free_min) }))}</span>` : ""}
             </div></div>
             ${pays.length ? `<div class="info-row">${ICON.card}<div><b>${esc(t("الدفع"))}</b><span>${esc(pays.map((x) => V.payLabel(v, x)).join(sep()))}</span></div></div>` : ""}
+            ${V.returnsLines(v).length ? `<div class="info-row">${ICON.check}<div><b>${esc(t("الاستبدال والاسترجاع"))}</b>${V.returnsLines(v).map((x) => `<span>${esc(x)}</span>`).join("")}</div></div>` : ""}
             ${multi ? `<button class="link-btn" type="button" data-open-currency>${esc(t("لست في {country}؟ غيّر الدولة", { country: V.countryName(c) }))}</button>` : ""}
         </div>`;
     };
@@ -1262,6 +1263,53 @@
             : `<div class="perks">${inner}</div>`;
     };
 
+    // شارات على الصورة: خصم حقيقي، الأكثر مبيعاً (من الطلبات)، جديد (آخر 60 يوماً)
+    V.isNew = (v, p) => Number(new Date(p.created_at)) >= Date.now() - V.NEW_DAYS * 864e5;
+    V.pdpBadges = function (v, p) {
+        if (p.is_available === false) return "";
+        const b = [];
+        if (Number(p.old_price) > Number(p.price)) b.push(`<span class="badge sale">${esc(t("خصم {pct}%", { pct: Math.round((1 - p.price / p.old_price) * 100) }))}</span>`);
+        if (V.isTopSeller(v, p)) b.push(`<span class="badge hot">${esc(t("الأكثر مبيعاً"))}</span>`);
+        else if (V.isNew(v, p)) b.push(`<span class="badge new">${esc(t("جديد"))}</span>`);
+        return b.length ? `<div class="stage-badges">${b.join("")}</div>` : "";
+    };
+
+    // توفر المخزون من الحقل الفعلي (بدون رقم إن لم يكن المخزون مضبوطاً)
+    V.stockLine = function (v, p) {
+        if (p.is_available === false) return "";
+        const low = V.lowStock(v, p);
+        const stock = ATHR.stockOf(p);
+        if (low) return `<p class="pdp-stock low"><i aria-hidden="true"></i>${esc(t("باقي {n} فقط، اطلبه قبل نفاده", { n: low }))}</p>`;
+        return `<p class="pdp-stock ok"><i aria-hidden="true"></i>${esc(stock !== null && stock <= 10 ? t("متوفر: {n} قطع في المخزون", { n: stock }) : t("متوفر وجاهز للطلب"))}</p>`;
+    };
+
+    // وصف منظّم: فقرات + نقاط (سطر يبدأ بـ - أو • أو ✓) + مواصفات (سطر «عنوان: قيمة» قصير)
+    V.descHTML = function (text) {
+        const lines = String(text || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+        if (!lines.length) return "";
+        const out = [];
+        let list = [];
+        let specs = [];
+        const flush = () => {
+            if (list.length) out.push(`<ul class="pd-list">${list.map((x) => `<li>${ICON.check}<span>${esc(x)}</span></li>`).join("")}</ul>`);
+            if (specs.length) out.push(`<dl class="pd-specs">${specs.map(([k, val]) => `<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join("")}</dl>`);
+            list = [];
+            specs = [];
+        };
+        lines.forEach((ln) => {
+            const bullet = ln.match(/^[-•✓✔*▪●]\s*(.+)$/);
+            const kv = !bullet && ln.length <= 70 ? ln.match(/^([^:：]{2,22})[:：]\s*(.+)$/) : null;
+            if (bullet) { if (specs.length) flush(); list.push(bullet[1]); }
+            else if (kv) { if (list.length) flush(); specs.push([kv[1].trim(), kv[2].trim()]); }
+            else { flush(); out.push(`<p>${esc(ln)}</p>`); }
+        });
+        flush();
+        return `<div class="pdp-desc rich">${out.join("")}</div>`;
+    };
+
+    // «الاستبدال والاسترجاع»: من نصوص الثقة التي كتبها المالك فقط (لا نخترع سياسة)
+    V.returnsLines = (v) => (ct(v, "sales.trust_custom") || []).filter((x) => x && /استبدال|استرجاع|إرجاع|ارجاع|ترجيع/.test(x)).map((x) => fill(v, x));
+
     // السعر قبل وبعد الخصم + شارة «خصم %» + «وفّر» + «الأكثر طلباً»
     V.pdpPrice = function (v, p) {
         const sale = Number(p.old_price) > Number(p.price);
@@ -1273,7 +1321,9 @@
         }
         const low = V.lowStock(v, p);
         if (low) chips.push(`<span class="pchip hot">⏳ ${esc(t("باقي {n} فقط", { n: low }))}</span>`);
-        else if (p.is_best_seller && p.is_available !== false) chips.push(`<span class="pchip hot">🔥 ${esc(ATHR.isEn() ? "Best seller" : ct(v, "sales.best_title") || t("الأكثر طلباً"))}</span>`);
+        if (p.is_available !== false && V.isTopSeller(v, p)) chips.push(`<span class="pchip hot">🔥 ${esc(ATHR.isEn() ? "Best seller" : t("الأكثر مبيعاً"))}</span>`);
+        else if (!low && p.is_best_seller && p.is_available !== false) chips.push(`<span class="pchip hot">🔥 ${esc(ATHR.isEn() ? "Best seller" : ct(v, "sales.best_title") || t("الأكثر طلباً"))}</span>`);
+        if (p.is_available !== false && V.isNew(v, p)) chips.push(`<span class="pchip new">${esc(t("جديد"))}</span>`);
         const pts = p.is_available === false ? 0 : ATHR.pointsFor(p.price, v.cfg);
         if (pts > 0) chips.push(`<span class="pchip pts">⭐ ${esc(t("تكسب {pts}", { pts: ATHR.pointsText(pts) }))}</span>`);
         return `<div class="pdp-price">
@@ -1283,9 +1333,11 @@
         </div>`;
     };
 
+    V.zoomBtn = () => `<button class="stage-zoom" type="button" data-zoom aria-label="${esc(t("تكبير الصورة"))}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M10.5 8v5M8 10.5h5"/></svg></button>`;
+
     V.galleryStage = function (v, p) {
         const label = V.label(v, p);
-        return `<div class="stage">${p.image_url ? `<img src="${esc(V.big(p))}" alt="${esc(label)}" fetchpriority="high" width="800" height="1000">` : ""}</div>`;
+        return `<div class="stage">${p.image_url ? `<img src="${esc(V.big(p))}" alt="${esc(label)}" fetchpriority="high" decoding="async" width="800" height="1000">${V.zoomBtn()}` : ""}${V.pdpBadges(v, p)}</div>`;
     };
 
     V.buyBox = function (v, p) {
@@ -1314,7 +1366,8 @@
                 ${buyNow ? `<button class="btn btn-ghost" type="button" data-buy-now="${esc(p.id)}">${esc(t("اشترِ الآن"))}</button>` : ""}
                 ${wa ? `<button class="btn btn-wa" type="button" data-wa-product="${esc(p.id)}">${V.waIcon()}${esc(t("اطلب عبر واتساب"))}</button>` : ""}
             </div>` : ""}
-            ${cfg.sales.gift_enabled && cfg.sales.gift_button ? V.giftCta(v, { attrs: `data-gift-now="${esc(p.id)}"`, title: ct(v, "gift.cta_title") || t("أرسله هدية") }) : ""}
+            ${cfg.sales.gift_enabled && cfg.sales.gift_button ? `${V.giftCta(v, { attrs: `data-gift-now="${esc(p.id)}"`, title: ct(v, "gift.cta_title") || t("أرسله هدية") })}
+            <ul class="gift-feats">${(cfg.sales.gift_card !== false ? [t("بطاقة إهداء رقمية برسالتك")] : []).concat([t("بدون ذكر السعر"), t("نوصلها لمن تحب")]).map((x) => `<li>${ICON.check}${esc(x)}</li>`).join("")}</ul>` : ""}
         </div>`;
     };
 
@@ -1348,11 +1401,12 @@
                     <div class="pdp-info">
                         ${V.pdpPerks(v, p)}
                         <div class="pdp-title"><h1>${esc(V.pname(p))}</h1>${V.favBtn(v, p)}</div>
-                        ${desc ? `<p class="pdp-desc">${esc(desc)}</p>` : ""}
+                        ${desc ? V.descHTML(desc) : ""}
                         ${stats ? `<a class="pdp-rate" href="#reviews">${V.stars(stats.avg)}<span>${stats.avg.toFixed(1)} · ${esc(V.reviewCount(stats.count))}</span></a>` : ""}
                         ${V.pdpPrice(v, p)}
                         ${V.pdpProof(v, p)}
                         ${v.groups.get(p.id) ? V.variantPicker(v, p) : (V.colorOf(v, p) ? `<div class="pdp-color">${esc(t("اللون:"))} ${V.colorTag(v, p)}</div>` : "")}
+                        ${V.stockLine(v, p)}
                         ${V.buyBox(v, p)}
                         ${p.is_available === false ? "" : V.volumeTeaser(v)}
                         ${V.bundleOffers(v, p)}
