@@ -794,7 +794,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-18T08:57:00.913242+00:00"
+   "created_at": "2026-09-18T08:57:00.913242+00:00",
+   "components": null
   },
   {
    "id": "053dbc1e-4403-4ed1-954b-9e8edd69e379",
@@ -817,7 +818,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-15T08:59:11.969893+00:00"
+   "created_at": "2026-09-15T08:59:11.969893+00:00",
+   "components": null
   },
   {
    "id": "0739d6f8-772b-4ec8-a36a-b31054a060ee",
@@ -840,7 +842,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-15T08:58:04.908848+00:00"
+   "created_at": "2026-09-15T08:58:04.908848+00:00",
+   "components": null
   },
   {
    "id": "073bc4a0-75aa-4eba-873a-310a2008b4b7",
@@ -863,7 +866,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-12T16:04:48.431835+00:00"
+   "created_at": "2026-09-12T16:04:48.431835+00:00",
+   "components": null
   },
   {
    "id": "0a73cbcc-8363-4da6-9686-171487486683",
@@ -886,7 +890,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-10-27T18:04:52.862033+00:00"
+   "created_at": "2026-10-27T18:04:52.862033+00:00",
+   "components": null
   },
   {
    "id": "1037b58a-1aa6-4e86-9573-2036b17a04b2",
@@ -909,7 +914,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-10-28T18:50:38.601019+00:00"
+   "created_at": "2026-10-28T18:50:38.601019+00:00",
+   "components": null
   },
   {
    "id": "1a86a766-852a-4bb9-b163-6e6ff4e7f0b2",
@@ -932,7 +938,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-13T21:27:10.806447+00:00"
+   "created_at": "2026-09-13T21:27:10.806447+00:00",
+   "components": null
   },
   {
    "id": "1bb71b44-c9a0-4468-936e-4b8b394cb661",
@@ -955,7 +962,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-12T18:08:54.070934+00:00"
+   "created_at": "2026-09-12T18:08:54.070934+00:00",
+   "components": null
   },
   {
    "id": "1c1c9369-eb78-4fa1-9c07-468f80cf0d1d",
@@ -978,7 +986,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-20T17:57:14.549365+00:00"
+   "created_at": "2026-09-20T17:57:14.549365+00:00",
+   "components": null
   },
   {
    "id": "2257050e-3763-4826-a0fc-c0da8205dd01",
@@ -1001,7 +1010,8 @@
    "video_url": null,
    "weight_g": 150,
    "stock": null,
-   "created_at": "2026-09-16T21:34:41.357703+00:00"
+   "created_at": "2026-09-16T21:34:41.357703+00:00",
+   "components": null
   },
   {
    "id": "2899d4ff-ab2d-413e-81d4-6e86035a2981",
@@ -1024,7 +1034,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-11-14T09:08:34.242101+00:00"
+   "created_at": "2026-11-14T09:08:34.242101+00:00",
+   "components": null
   },
   {
    "id": "2a6ee6a1-5e2d-464e-9445-b4ae667e62eb",
@@ -1047,7 +1058,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-20T17:40:59.097089+00:00"
+   "created_at": "2026-09-20T17:40:59.097089+00:00",
+   "components": null
   },
   {
    "id": "2a82dee6-883c-40d0-9fca-630f6706d910",
@@ -1070,7 +1082,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-12T16:16:30.563091+00:00"
+   "created_at": "2026-09-12T16:16:30.563091+00:00",
+   "components": null
   },
   {
    "id": "2cd08465-addb-4e43-8334-d51f163dc7f1",
@@ -1093,7 +1106,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-12T16:13:20.140772+00:00"
+   "created_at": "2026-09-12T16:13:20.140772+00:00",
+   "components": null
   },
   {
    "id": "2dbd7536-290a-48d2-a6b7-b939e28b36be",
@@ -1116,7 +1130,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-29T15:52:05.600808+00:00"
+   "created_at": "2026-09-29T15:52:05.600808+00:00",
+   "components": null
   },
   {
    "id": "2fb3c0ce-636a-47bb-b05e-1f39dc330542",
@@ -1139,7 +1154,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-20T17:44:04.55475+00:00"
+   "created_at": "2026-09-20T17:44:04.55475+00:00",
+   "components": null
   },
   {
    "id": "30063ffd-332c-4ebb-aef3-14e3b435e55f",
@@ -1162,7 +1178,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-18T09:30:57.27076+00:00"
+   "created_at": "2026-09-18T09:30:57.27076+00:00",
+   "components": null
   },
   {
    "id": "38ed6350-0b43-47b6-aaa7-a707cd8bc18e",
@@ -1185,7 +1202,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-12T15:40:26.011423+00:00"
+   "created_at": "2026-09-12T15:40:26.011423+00:00",
+   "components": null
   },
   {
    "id": "3a615a81-abd4-48b3-bcdd-db20e129e270",
@@ -1208,7 +1226,8 @@
    "video_url": null,
    "weight_g": 150,
    "stock": null,
-   "created_at": "2026-09-16T21:35:32.26042+00:00"
+   "created_at": "2026-09-16T21:35:32.26042+00:00",
+   "components": null
   },
   {
    "id": "3b858458-0f82-48ba-80ae-9dab27e192c0",
@@ -1231,7 +1250,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-12T18:07:16.598714+00:00"
+   "created_at": "2026-09-12T18:07:16.598714+00:00",
+   "components": null
   },
   {
    "id": "454f56a3-1f26-4718-a7d2-6b8f576290d5",
@@ -1254,7 +1274,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-12-08T19:28:27.269163+00:00"
+   "created_at": "2026-12-08T19:28:27.269163+00:00",
+   "components": null
   },
   {
    "id": "46ca37c9-b02b-4f28-ac73-76ad3e1d7313",
@@ -1277,7 +1298,8 @@
    "video_url": null,
    "weight_g": 150,
    "stock": null,
-   "created_at": "2026-09-20T17:55:51.8466+00:00"
+   "created_at": "2026-09-20T17:55:51.8466+00:00",
+   "components": null
   },
   {
    "id": "4c2a28a4-8657-43fc-bcce-f63fa4813941",
@@ -1300,7 +1322,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-12T16:07:37.036857+00:00"
+   "created_at": "2026-09-12T16:07:37.036857+00:00",
+   "components": null
   },
   {
    "id": "4c6583fa-c4e5-49eb-b5da-11da2272461e",
@@ -1323,7 +1346,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-10-30T16:22:21.928072+00:00"
+   "created_at": "2026-10-30T16:22:21.928072+00:00",
+   "components": null
   },
   {
    "id": "4e02c8ef-b474-488b-99b2-53b22c80c686",
@@ -1346,7 +1370,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-15T09:00:42.274532+00:00"
+   "created_at": "2026-09-15T09:00:42.274532+00:00",
+   "components": null
   },
   {
    "id": "512117c7-ef91-421c-9591-739092a25ab4",
@@ -1369,7 +1394,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-10-28T18:52:27.517375+00:00"
+   "created_at": "2026-10-28T18:52:27.517375+00:00",
+   "components": null
   },
   {
    "id": "5348254e-cfe6-4f04-9220-887d9122656e",
@@ -1392,7 +1418,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-10-28T20:11:52.446673+00:00"
+   "created_at": "2026-10-28T20:11:52.446673+00:00",
+   "components": null
   },
   {
    "id": "562787e7-5e03-4c62-8355-0e3507da3bd4",
@@ -1415,7 +1442,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-29T15:49:09.580242+00:00"
+   "created_at": "2026-09-29T15:49:09.580242+00:00",
+   "components": null
   },
   {
    "id": "56d33992-5bd6-46f3-b893-be555d210cb4",
@@ -1438,7 +1466,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-20T17:40:07.509975+00:00"
+   "created_at": "2026-09-20T17:40:07.509975+00:00",
+   "components": null
   },
   {
    "id": "5a780c04-f2f1-4e3f-910e-25a965e84a6b",
@@ -1461,7 +1490,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-13T21:30:57.014549+00:00"
+   "created_at": "2026-09-13T21:30:57.014549+00:00",
+   "components": null
   },
   {
    "id": "5b8a9753-052e-4218-9049-fd6013fdf93f",
@@ -1484,7 +1514,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-12T16:07:14.943684+00:00"
+   "created_at": "2026-09-12T16:07:14.943684+00:00",
+   "components": null
   },
   {
    "id": "5bba2495-1077-49de-a049-1ada79f5c627",
@@ -1507,7 +1538,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-18T09:31:29.515505+00:00"
+   "created_at": "2026-09-18T09:31:29.515505+00:00",
+   "components": null
   },
   {
    "id": "5ce8f28a-a23f-40ba-aabe-28005c12117e",
@@ -1530,7 +1562,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-12T18:09:50.910499+00:00"
+   "created_at": "2026-09-12T18:09:50.910499+00:00",
+   "components": null
   },
   {
    "id": "68b79104-010c-4b76-ad63-e4a820f36914",
@@ -1553,7 +1586,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-13T21:29:30.193614+00:00"
+   "created_at": "2026-09-13T21:29:30.193614+00:00",
+   "components": null
   },
   {
    "id": "6ac77af6-9719-491b-88c3-83bdca084a76",
@@ -1576,7 +1610,8 @@
    "video_url": null,
    "weight_g": 150,
    "stock": null,
-   "created_at": "2026-09-16T21:35:15.154592+00:00"
+   "created_at": "2026-09-16T21:35:15.154592+00:00",
+   "components": null
   },
   {
    "id": "6c74a0ca-ce04-4d21-8746-f89441141a46",
@@ -1599,7 +1634,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-20T17:38:46.245185+00:00"
+   "created_at": "2026-09-20T17:38:46.245185+00:00",
+   "components": null
   },
   {
    "id": "714e1a49-f2b5-4800-9def-f82ac11927b5",
@@ -1622,7 +1658,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-20T17:39:21.22417+00:00"
+   "created_at": "2026-09-20T17:39:21.22417+00:00",
+   "components": null
   },
   {
    "id": "77249a15-78b6-4a93-bc2d-1057ec930674",
@@ -1645,7 +1682,8 @@
    "video_url": null,
    "weight_g": 150,
    "stock": null,
-   "created_at": "2026-09-16T21:32:56.734354+00:00"
+   "created_at": "2026-09-16T21:32:56.734354+00:00",
+   "components": null
   },
   {
    "id": "780a26a7-8aa4-4bc4-bde8-dd255f638dd5",
@@ -1668,7 +1706,8 @@
    "video_url": null,
    "weight_g": 2000,
    "stock": null,
-   "created_at": "2026-10-30T19:02:55.114298+00:00"
+   "created_at": "2026-10-30T19:02:55.114298+00:00",
+   "components": null
   },
   {
    "id": "7886bd1d-4480-4230-aba6-a8c7a0b4b53d",
@@ -1691,7 +1730,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-13T21:32:06.023662+00:00"
+   "created_at": "2026-09-13T21:32:06.023662+00:00",
+   "components": null
   },
   {
    "id": "7c6bfe35-f85d-4dec-a457-cdb42d0dda3b",
@@ -1714,7 +1754,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-10-27T17:37:54.535542+00:00"
+   "created_at": "2026-10-27T17:37:54.535542+00:00",
+   "components": null
   },
   {
    "id": "7e223980-92a2-43fc-8cd4-4a4a7d3d9d2c",
@@ -1737,7 +1778,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-12-11T17:53:56.70206+00:00"
+   "created_at": "2026-12-11T17:53:56.70206+00:00",
+   "components": null
   },
   {
    "id": "7f70c534-a9c3-4855-ba30-fc967da0de39",
@@ -1760,7 +1802,8 @@
    "video_url": null,
    "weight_g": 150,
    "stock": null,
-   "created_at": "2026-09-16T21:36:29.799815+00:00"
+   "created_at": "2026-09-16T21:36:29.799815+00:00",
+   "components": null
   },
   {
    "id": "84ae13c2-d2fd-4eb8-ba86-7254b5384099",
@@ -1783,7 +1826,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-12T16:19:00.78485+00:00"
+   "created_at": "2026-09-12T16:19:00.78485+00:00",
+   "components": null
   },
   {
    "id": "8a62a391-7c2c-44bc-ba1d-ccaa271bac80",
@@ -1806,7 +1850,8 @@
    "video_url": null,
    "weight_g": 1000,
    "stock": null,
-   "created_at": "2026-10-30T19:02:55.114298+00:00"
+   "created_at": "2026-10-30T19:02:55.114298+00:00",
+   "components": null
   },
   {
    "id": "8b328676-2570-40b3-8318-faca7ba715a1",
@@ -1829,7 +1874,8 @@
    "video_url": null,
    "weight_g": 150,
    "stock": null,
-   "created_at": "2026-09-29T15:50:30.487105+00:00"
+   "created_at": "2026-09-29T15:50:30.487105+00:00",
+   "components": null
   },
   {
    "id": "8e72fce0-f01a-4238-98b3-d99b26ebaeac",
@@ -1852,7 +1898,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-20T17:57:49.601267+00:00"
+   "created_at": "2026-09-20T17:57:49.601267+00:00",
+   "components": null
   },
   {
    "id": "8e9d43ae-5f4a-42dc-9c84-1e12964255ea",
@@ -1875,7 +1922,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-15T08:59:50.401189+00:00"
+   "created_at": "2026-09-15T08:59:50.401189+00:00",
+   "components": null
   },
   {
    "id": "94235bc6-0937-48cc-b7d8-c7c2373f96c7",
@@ -1898,7 +1946,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-20T18:05:18.402502+00:00"
+   "created_at": "2026-09-20T18:05:18.402502+00:00",
+   "components": null
   },
   {
    "id": "99a068ef-3327-4698-a14f-8aa960a3d57e",
@@ -1921,7 +1970,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-10-28T21:00:56.710216+00:00"
+   "created_at": "2026-10-28T21:00:56.710216+00:00",
+   "components": null
   },
   {
    "id": "9f941837-17fa-4ae6-864b-0d99de743710",
@@ -1944,7 +1994,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-10-28T18:07:48.924561+00:00"
+   "created_at": "2026-10-28T18:07:48.924561+00:00",
+   "components": null
   },
   {
    "id": "a2f68383-f6ba-4451-bb42-473c072e1583",
@@ -1967,7 +2018,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-10-28T18:50:38.601019+00:00"
+   "created_at": "2026-10-28T18:50:38.601019+00:00",
+   "components": null
   },
   {
    "id": "a2fa8cb1-62c7-44eb-8d23-cfb6103618c3",
@@ -1990,7 +2042,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-15T08:57:01.892025+00:00"
+   "created_at": "2026-09-15T08:57:01.892025+00:00",
+   "components": null
   },
   {
    "id": "a6a19d05-bb8e-4eb6-8aca-78823ad96f7a",
@@ -2013,7 +2066,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-29T15:52:36.060404+00:00"
+   "created_at": "2026-09-29T15:52:36.060404+00:00",
+   "components": null
   },
   {
    "id": "b1bf1228-db95-4428-8a08-9a7d24284747",
@@ -2036,7 +2090,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-12T18:02:50.015313+00:00"
+   "created_at": "2026-09-12T18:02:50.015313+00:00",
+   "components": null
   },
   {
    "id": "b507debd-0a4c-4d04-9ba1-ca611c5a24c7",
@@ -2059,7 +2114,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-12-08T19:28:27.269163+00:00"
+   "created_at": "2026-12-08T19:28:27.269163+00:00",
+   "components": null
   },
   {
    "id": "bac7e36d-cdb9-4950-a81d-810d522beaa6",
@@ -2082,7 +2138,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-11-06T05:58:37.810164+00:00"
+   "created_at": "2026-11-06T05:58:37.810164+00:00",
+   "components": null
   },
   {
    "id": "bd8b9190-c932-421b-af94-727e997c83a2",
@@ -2105,7 +2162,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-10-28T20:11:52.446673+00:00"
+   "created_at": "2026-10-28T20:11:52.446673+00:00",
+   "components": null
   },
   {
    "id": "be694bc4-58aa-4757-959a-682a941f17e5",
@@ -2128,7 +2186,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-12-08T19:28:27.269163+00:00"
+   "created_at": "2026-12-08T19:28:27.269163+00:00",
+   "components": null
   },
   {
    "id": "be9b5d4a-f26a-4a04-bdf8-c5c80441554b",
@@ -2151,7 +2210,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-10-28T20:11:52.446673+00:00"
+   "created_at": "2026-10-28T20:11:52.446673+00:00",
+   "components": null
   },
   {
    "id": "c1623937-90b3-4947-b259-90f115baee80",
@@ -2174,7 +2234,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-18T08:57:47.555791+00:00"
+   "created_at": "2026-09-18T08:57:47.555791+00:00",
+   "components": null
   },
   {
    "id": "c3523120-8dcd-47f5-b16f-18d8c990f678",
@@ -2197,7 +2258,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-15T08:57:37.071762+00:00"
+   "created_at": "2026-09-15T08:57:37.071762+00:00",
+   "components": null
   },
   {
    "id": "c48cb055-ddad-4f37-995c-298b681a6a2b",
@@ -2220,7 +2282,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-15T09:00:19.26685+00:00"
+   "created_at": "2026-09-15T09:00:19.26685+00:00",
+   "components": null
   },
   {
    "id": "cdfa1440-1b7b-4d59-af3b-c419100d61f2",
@@ -2243,7 +2306,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-12-08T19:28:27.269163+00:00"
+   "created_at": "2026-12-08T19:28:27.269163+00:00",
+   "components": null
   },
   {
    "id": "d12e9754-d081-4767-8a18-e567130b1798",
@@ -2266,7 +2330,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-12T16:46:43.264237+00:00"
+   "created_at": "2026-09-12T16:46:43.264237+00:00",
+   "components": null
   },
   {
    "id": "d2dc5035-71a6-4257-bcb6-3cf5f63ec734",
@@ -2289,7 +2354,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-10-27T18:04:52.862033+00:00"
+   "created_at": "2026-10-27T18:04:52.862033+00:00",
+   "components": null
   },
   {
    "id": "d3ddf650-e9fe-4f84-b510-cde9f477b7d6",
@@ -2312,7 +2378,8 @@
    "video_url": null,
    "weight_g": 1500,
    "stock": null,
-   "created_at": "2026-10-30T19:02:55.114298+00:00"
+   "created_at": "2026-10-30T19:02:55.114298+00:00",
+   "components": null
   },
   {
    "id": "d70e1e1d-5a21-4857-a15e-e2bcf29b9266",
@@ -2335,7 +2402,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-11-11T17:12:30.742825+00:00"
+   "created_at": "2026-11-11T17:12:30.742825+00:00",
+   "components": null
   },
   {
    "id": "e09687c7-e273-4e8e-8de2-2e3e6f9465fa",
@@ -2358,7 +2426,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-10-28T20:11:52.446673+00:00"
+   "created_at": "2026-10-28T20:11:52.446673+00:00",
+   "components": null
   },
   {
    "id": "e1d7a2ae-ad1f-4f48-9d67-837adf500c4f",
@@ -2381,7 +2450,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-20T17:54:28.264133+00:00"
+   "created_at": "2026-09-20T17:54:28.264133+00:00",
+   "components": null
   },
   {
    "id": "e2a0c2e1-5256-4b9b-8f0f-947454fc1652",
@@ -2404,7 +2474,8 @@
    "video_url": null,
    "weight_g": 150,
    "stock": null,
-   "created_at": "2026-09-16T21:36:02.099115+00:00"
+   "created_at": "2026-09-16T21:36:02.099115+00:00",
+   "components": null
   },
   {
    "id": "e37d707f-70e3-4139-b1ae-6f424f0c23af",
@@ -2427,7 +2498,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-10-28T18:09:31.478281+00:00"
+   "created_at": "2026-10-28T18:09:31.478281+00:00",
+   "components": null
   },
   {
    "id": "e5b9b25a-242f-407e-8cd0-bf8d4dedd875",
@@ -2450,7 +2522,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-12T18:06:03.199695+00:00"
+   "created_at": "2026-09-12T18:06:03.199695+00:00",
+   "components": null
   },
   {
    "id": "e8af85dd-40f4-4f85-9563-4c8bf141bfa6",
@@ -2473,7 +2546,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-13T21:25:41.747859+00:00"
+   "created_at": "2026-09-13T21:25:41.747859+00:00",
+   "components": null
   },
   {
    "id": "ea408a12-f4ec-4585-839a-cc995cf8f096",
@@ -2496,7 +2570,8 @@
    "video_url": null,
    "weight_g": 150,
    "stock": null,
-   "created_at": "2026-09-16T21:39:55.879451+00:00"
+   "created_at": "2026-09-16T21:39:55.879451+00:00",
+   "components": null
   },
   {
    "id": "ec23da4a-efa1-48d7-8299-ef0cd575932f",
@@ -2519,7 +2594,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-20T17:56:32.975437+00:00"
+   "created_at": "2026-09-20T17:56:32.975437+00:00",
+   "components": null
   },
   {
    "id": "ed8e72a2-8c5d-49b5-8524-16f029aeece2",
@@ -2542,7 +2618,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-20T17:42:40.642695+00:00"
+   "created_at": "2026-09-20T17:42:40.642695+00:00",
+   "components": null
   },
   {
    "id": "f45772ad-2750-4e1e-8bc7-637b0718d564",
@@ -2565,7 +2642,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-10-28T18:52:27.517375+00:00"
+   "created_at": "2026-10-28T18:52:27.517375+00:00",
+   "components": null
   },
   {
    "id": "fc1c75f2-d16d-42bc-ad02-fc6db2dec772",
@@ -2588,7 +2666,8 @@
    "video_url": null,
    "weight_g": 150,
    "stock": null,
-   "created_at": "2026-09-16T21:33:29.377881+00:00"
+   "created_at": "2026-09-16T21:33:29.377881+00:00",
+   "components": null
   },
   {
    "id": "fe4c80e1-e284-4195-ba62-0c24214bbe82",
@@ -2611,7 +2690,8 @@
    "video_url": null,
    "weight_g": 400,
    "stock": null,
-   "created_at": "2026-09-13T21:26:30.45736+00:00"
+   "created_at": "2026-09-13T21:26:30.45736+00:00",
+   "components": null
   }
  ],
  "product_media": [
