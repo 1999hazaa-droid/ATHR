@@ -3044,3 +3044,9 @@ html.lb-open { overflow: hidden; }
 .offers-strip li b { font-size: 15px; }
 .offers-strip li span { font-size: 13.5px; opacity: .8; }
 .set-ends { color: #A15C00; font-size: 12px; }
+
+/* إلغاء استقبال العروض */
+.unsub-box{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:20px;background:rgba(20,24,38,.55)}
+.unsub-card{background:var(--bg,#fff);color:var(--ink,#1b2033);border-radius:18px;padding:24px 22px;max-width:360px;width:100%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.25)}
+.unsub-card h2{margin:0 0 10px;font-size:1.15rem}
+.unsub-card p{margin:0 0 16px;line-height:1.7}

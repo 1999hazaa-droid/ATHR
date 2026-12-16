@@ -227,6 +227,36 @@
     function saveCart(items) {
         storage.set(KEYS.cart, { items, updated: Date.now() });
         updateCartUI();
+        captureCart();
+    }
+
+    // تسجيل السلة غير المكتملة: المنتجات والقيمة وآخر نشاط. الرقم لا يُسجَّل إلا إذا وافق الزبون على العروض
+    const SID_KEY = "athr_cart_sid";
+    const CMP_KEY = "athr_cmp";
+    let capTimer = 0;
+    let capCtx = null;
+    function cartSid() {
+        let sid = storage.get(SID_KEY, "");
+        if (!sid || typeof sid !== "string" || sid.length < 8) {
+            sid = `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+            storage.set(SID_KEY, sid);
+        }
+        return sid;
+    }
+    function captureCart(ctx) {
+        if (ctx !== undefined) capCtx = ctx;
+        if (trackingOff()) return;
+        clearTimeout(capTimer);
+        capTimer = setTimeout(() => {
+            const items = getCart().items.map((i) => ({ id: i.id, qty: i.qty }));
+            if (!items.length && !storage.get(SID_KEY, "")) return;
+            const consent = Boolean(capCtx && capCtx.consent && capCtx.phone);
+            rest("rpc/cart_capture", { method: "POST", timeout: 8000, body: { p_sid: cartSid(), p_items: items, p_phone: consent ? capCtx.phone : null, p_name: null, p_country: (capCtx && capCtx.country) || S.country || "OM", p_consent: consent } }).catch(() => {});
+        }, 2500);
+    }
+    function campaignCode() {
+        const c = storage.get(CMP_KEY, null);
+        return c && c.c && Date.now() - c.t < 7 * 864e5 ? String(c.c) : null;
     }
 
     function cartQty(id) {
@@ -2402,6 +2432,8 @@
             source: "web",
             country: S.country,
             channel,
+            cart_sid: cartSid(),
+            campaign: campaignCode(),
             customer_name: gift && values.gift_from !== "anon" ? String(values.gift_sender || "").trim().replace(/\s+/g, " ").slice(0, 40) || null : null,
             phone: ATHR.storePhone(phone.local, senderCode, S.country),
             governorate: isOm ? null : String(values.gov || "").trim(),
@@ -2503,6 +2535,8 @@
         placing = false;
         history.pushState({}, "", `${BASE}done/?no=${encodeURIComponent(order.order_no)}`);
         storage.set(KEYS.cart, { items: [], updated: Date.now() });
+        storage.set(SID_KEY, "");
+        capCtx = null;
         render({ scroll: "top" });
         updateCartUI();
     }
@@ -3509,7 +3543,16 @@
         if (el.name === "payment") renderPayExtra();
     });
 
+    function checkoutCapture() {
+        const f = $("#checkoutForm");
+        if (!f) return;
+        const country = (f.elements.country && f.elements.country.value) || S.country || "OM";
+        const parsed = ATHR.parsePhone(f.elements.phone ? f.elements.phone.value : "", country);
+        const mk = f.elements.marketing_ok;
+        captureCart({ phone: parsed && parsed.valid ? ATHR.storePhone(parsed.local, country, country) : "", consent: Boolean(mk && mk.checked), country });
+    }
     document.addEventListener("input", (e) => {
+        if (e.target && e.target.form && e.target.form.id === "checkoutForm" && (e.target.name === "phone" || e.target.name === "marketing_ok")) checkoutCapture();
         const fieldEl = e.target.closest && e.target.closest("form .field.invalid");
         if (fieldEl) {
             fieldEl.classList.remove("invalid");
@@ -3957,6 +4000,22 @@
     }
     setTimeout(flushPendingOrders, 4000);
 
+    // إلغاء استقبال العروض برابط خاص بكل عميل (يصل في آخر رسالة تسويقية)
+    function showUnsub(token) {
+        const draw = () => {
+            const box = document.createElement("div");
+            box.className = "unsub-box";
+            box.innerHTML = `<div class="unsub-card" role="dialog" aria-live="polite"><h2>${esc(t("إلغاء استقبال العروض"))}</h2><p id="unsubMsg">${esc(t("جاري إلغاء الاشتراك..."))}</p><a class="btn btn-primary" href="${BASE}">${esc(t("العودة للمتجر"))}</a></div>`;
+            document.body.appendChild(box);
+            const say = (m) => { const el = $("#unsubMsg"); if (el) el.textContent = m; };
+            rest("rpc/marketing_unsubscribe", { method: "POST", body: { t: token }, timeout: 10000 })
+                .then((ok) => say(ok ? t("تم إلغاء اشتراكك، ولن تصلك رسائل العروض بعد الآن. شكراً لك.") : t("هذا الرابط غير صالح.")))
+                .catch(() => say(t("تعذر إلغاء الاشتراك الآن. جرّب مرة ثانية، أو أرسل لنا كلمة «إيقاف» على واتساب.")));
+            try { const u = new URL(location.href); u.searchParams.delete("unsub"); history.replaceState(history.state, "", u.pathname + u.search + u.hash); } catch { /* */ }
+        };
+        if (document.body) draw(); else document.addEventListener("DOMContentLoaded", draw);
+    }
+
     function trackVisit() {
         const lastSeen = Number(storage.get(KEYS.lastSeen, 0)) || 0;
         S.returningGap = lastSeen ? Date.now() - lastSeen : 0;
@@ -3977,6 +4036,13 @@
     S.country = guessCountry();
     updateCartUI();
     sessionChannel();
+    (function bootMarketing() {
+        const q = new URLSearchParams(location.search);
+        const cmp = q.get("cmp");
+        if (cmp && /^[a-z0-9]{3,24}$/i.test(cmp)) storage.set(CMP_KEY, { c: cmp, t: Date.now() });
+        const tk = q.get("unsub");
+        if (tk && /^[0-9a-f-]{36}$/i.test(tk)) showUnsub(tk);
+    })();
     track("visit");
     try { S.coupon = JSON.parse(session.get(KEYS.coupon) || "null"); } catch { S.coupon = null; }
     loadTop();

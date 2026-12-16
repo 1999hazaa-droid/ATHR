@@ -3319,6 +3319,11 @@
                     ${lyOn ? stat("النقاط", ATHR.pointsText(custPoints(c))) : ""}
                 </div>
                 ${opps.length ? `<section class="prof-sec prof-opps"><h3>💡 الفرصة الجاية</h3><ul>${opps.map((o) => `<li><span class="po-ico" aria-hidden="true">${o.icon}</span><span class="po-txt">${esc(o.text)}</span>${o.btn === "offer" ? `<button type="button" class="ab-mini gift" data-cust-offer="${esc(c.phone)}">🎁 عرض</button>` : o.btn === "suggest" ? `<button type="button" class="ab-mini wa" data-prof-suggest="${esc(o.pid)}">📩 اقترح</button>` : ""}</li>`).join("")}</ul></section>` : ""}
+                <section class="prof-sec"><h3>🔔 الموافقة التسويقية</h3><ul class="prof-lines">
+                    ${line("الحالة", consentText(c))}
+                    ${line("المصدر", consentSource(c))}
+                    ${line("البريد الإلكتروني", "غير متوفر (المتجر لا يجمع البريد)")}
+                </ul>${c.unsub_token ? `<button type="button" class="ab-mini" data-a="mk-copy-unsub" data-mk-phone="${esc(c.phone)}">نسخ رابط إلغاء الاشتراك</button>` : ""}</section>
                 <section class="prof-sec"><h3>🛒 سلوك الشراء</h3><ul class="prof-lines">
                     ${line("أكثر قسم", beh.cats[0] ? beh.cats[0][0] : "")}
                     ${line("اشترى", beh.products.slice(0, 4).map((p) => `${p.name}${p.qty > 1 ? ` ×${p.qty}` : ""}`).join("، "))}
@@ -4396,6 +4401,7 @@
             if (box) box.innerHTML = waBubble(restockText(A.restockRun, A.restockRun.list[0]), A.restockRun);
             return;
         }
+        if (t.id === "offerName" && A.offer) { A.offer.name = t.value; return; }
         if (t.id === "offerText" && A.offer) {
             A.offer.text = t.value;
             refreshOfferPreview();
@@ -4633,6 +4639,7 @@
             return;
         }
 
+        if (d.a && /^mk-/.test(d.a) && await mktClick(d)) return;
         if (d.a && /^(offer|cust)-/.test(d.a) && await customersClick(d)) return;
         if (d.custKind) {
             A.custFilter.kind = d.custKind;
@@ -4646,7 +4653,7 @@
             if (c) window.open(ATHR.waLink(custWa(c), ""), "_blank", "noopener");
             return;
         }
-        if ((d.custOffer || d.offerProduct || d.offerTpl !== undefined || d.offerEnds !== undefined || d.offerAud) && offerOptionClick(d)) return;
+        if ((d.custOffer || d.offerProduct || d.offerTpl !== undefined || d.offerEnds !== undefined || d.offerAud || d.offerKind) && offerOptionClick(d)) return;
         if (((d.a && /^fin-/.test(d.a)) || d.finEdit) && await financeClick(d)) return;
         if (((d.a && /^wa-/.test(d.a)) || d.waChat || d.waFilter || d.waCountry || d.waQ || d.waTpl || d.waAud || d.copyWa !== undefined) && await waClick(d)) return;
         if (((d.a && /^(asst|prof)-/.test(d.a)) || d.asstQ || d.asstAct || d.asstNo || d.custOpen || d.profSuggest) && await insightsClick(d)) return;
@@ -5546,7 +5553,7 @@
 
     function renderBook() {
         const pending = A.reviews.filter((r) => r.status === "pending").length;
-        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
+        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
         root().innerHTML = `
             <div class="adm-shell">
                 <header class="adm-top">
@@ -5580,7 +5587,7 @@
                 ${A.book === "customers" ? `<div class="ob-tools">
                     <input class="ai" type="search" id="custSearch" placeholder="ابحث باسم العميل أو رقمه" value="${esc(A.custFilter.q)}">
                     <div class="seg" role="group" aria-label="تصفية العملاء">
-                        ${[["all", "الكل"], ["marketing", "يقبلون العروض"], ["vip", "💎 المميزون"], ["repeat", "رجعوا مرة ثانية"], ["second", "🔁 للطلب الثاني"], ["away", "غائبون +60 يوم"], ["new", "🆕 الجدد"], ...(ATHR.loyaltyOn(cfg()) ? [["reward", "🎁 مكافأة جاهزة"]] : [])].map(([v, l]) => `<button type="button" data-cust-kind="${v}" aria-pressed="${A.custFilter.kind === v}">${l}</button>`).join("")}
+                        ${[["all", "الكل"], ["marketing", "يقبلون العروض"], ["vip", "💎 المميزون"], ["repeat", "رجعوا مرة ثانية"], ["second", "🔁 للطلب الثاني"], ["away", "غائبون +60 يوم"], ["d30", "آخر شراء ≤30 يوم"], ["d90", "31–90 يوم"], ["old90", "+90 يوم"], ["new", "🆕 الجدد"], ["nomk", "لم يوافقوا"], ["unsub", "🔕 أُوقفوا"], ...(ATHR.loyaltyOn(cfg()) ? [["reward", "🎁 مكافأة جاهزة"]] : [])].map(([v, l]) => `<button type="button" data-cust-kind="${v}" aria-pressed="${A.custFilter.kind === v}">${l}</button>`).join("")}
                     </div>
                 </div>` : ""}
                 <main class="adm-body" id="ordersBody"></main>
@@ -5594,6 +5601,7 @@
         else if (A.book === "stats") renderStats();
         else if (A.book === "dash") renderDash();
         else if (A.book === "customers") renderCustomers();
+        else if (["carts", "camp", "tpl", "mkt"].includes(A.book)) mkRender(A.book);
         else renderOrdersList();
         if (!A.reviewsLoaded) loadReviews().then(() => { if (A.view === "orders") { const tab = $('[data-book="reviews"]'); const n = A.reviews.filter((r) => r.status === "pending").length; if (tab) tab.textContent = `التقييمات${n ? ` (${n})` : ""}`; } }).catch(() => {});
     }
@@ -5739,6 +5747,7 @@
                     ${custTags(c).length || (lyOn && custPoints(c, earned)) ? `<span class="cust-tags">${custTags(c).map(([k, l]) => `<span class="ctag ${k}">${l}</span>`).join("")}${lyOn && custPoints(c, earned) ? `<span class="ctag pts">⭐ ${ATHR.pointsText(custPoints(c, earned))}</span>` : ""}</span>` : ""}
                     ${c.name ? `<span dir="ltr" class="cust-phone">+${esc(c.phone)}</span>` : ""}
                     <small class="adm-muted">${c.orders_count} ${c.orders_count === 1 ? "طلب" : c.orders_count === 2 ? "طلبان" : "طلبات"} · ${money(c.total_spent)} · آخر طلب ${esc(sinceText(c.last_order_at))}${c.last_offer_at ? ` · آخر عرض ${esc(sinceText(c.last_offer_at))}` : ""}</small>
+                    <small class="adm-muted cust-consent">${esc(consentText(c))}</small>
                 </div>
                 <div class="cust-ctrl">
                     <button type="button" class="vis-switch" role="switch" aria-checked="${Boolean(c.marketing)}" data-cust-mk="${esc(c.phone)}" aria-label="يستقبل العروض" title="${c.marketing ? "يستقبل العروض" : "لا يستقبل العروض"}"><span></span></button>
@@ -5774,7 +5783,7 @@
 
     function openOffer(single = null) {
         const pref = offerPref();
-        A.offer = { step: "pick", product: null, tpl: 0, text: "", hours: pref.hours, audience: "marketing", skipRecent: pref.skip, single, q: "", i: 0, sent: 0, targets: [], endsAt: 0 };
+        A.offer = { name: "", kind: "offer", camp: null, step: "pick", product: null, tpl: 0, text: "", hours: pref.hours, audience: "marketing", skipRecent: pref.skip, single, q: "", i: 0, sent: 0, targets: [], endsAt: 0 };
         renderOffer();
     }
 
@@ -5803,9 +5812,13 @@
     }
 
     function offerUrl(st, first) {
-        if (!st.product) return siteLink(`${ATHR.base()}?ref=offer`);
-        const ends = st.hours ? (st.endsAt || Date.now() + st.hours * 36e5) : 0;
-        return siteLink(ATHR.offerLink(st.product, { name: first, ends }));
+        let u;
+        if (!st.product) u = siteLink(`${ATHR.base()}?ref=offer`);
+        else {
+            const ends = st.hours ? (st.endsAt || Date.now() + st.hours * 36e5) : 0;
+            u = siteLink(ATHR.offerLink(st.product, { name: first, ends }));
+        }
+        return st.camp ? `${u}${u.includes("?") ? "&" : "?"}cmp=${st.camp.code}` : u;
     }
 
     function offerVars(st, c) {
@@ -5832,7 +5845,7 @@
 
     function offerText(st, c, { broadcast = false } = {}) {
         const text = fillOffer(st.text, offerVars(st, broadcast ? { name: "" } : c));
-        return broadcast || text.includes("إيقاف") ? text : `${text}\n\n${OPT_OUT_LINE}`;
+        return text.includes("إيقاف") ? text : `${text}\n\n${broadcast ? OPT_OUT_LINE : optOutLines(c)}`;
     }
 
     // معاينة بشكل رسالة واتساب، مع بطاقة الرابط (صورة المنتج) كما تظهر عند العميل
@@ -5911,6 +5924,8 @@
                         return `<button type="button" class="ab-mini${st.audience === k ? " on" : ""}" data-offer-aud="${k}" aria-pressed="${st.audience === k}">${l} (${n})</button>`;
                     }).join("")}</div></div>
                     <label class="at"><input type="checkbox" id="offerSkip"${st.skipRecent ? " checked" : ""}><span class="at-ui" aria-hidden="true"></span><span class="at-text"><b>تخطَّ من وصله عرض خلال آخر 3 أيام</b><small>${recentSkipped ? `${recentSkipped} عميل وصلهم عرض قريباً. ` : ""}حتى لا يشعر العميل بالإزعاج ويحظر الرقم.</small></span></label>`}
+                    <label class="af"><span>اسم الحملة <small class="adm-muted">(اختياري، يظهر في تبويب الحملات)</small></span><input class="ai" id="offerName" maxlength="80" placeholder="مثال: عرض العيد، عودة الغائبين" value="${esc(st.name || "")}"></label>
+                    <div class="af"><span>نوع الحملة</span><div class="pct-chips">${CAMP_KINDS.filter(([k]) => k !== "cart").map(([k, l]) => `<button type="button" class="ab-mini${st.kind === k ? " on" : ""}" data-offer-kind="${k}" aria-pressed="${st.kind === k}">${l}</button>`).join("")}</div></div>
                     <div class="af"><span>👀 هكذا تصل الرسالة ${sample.name ? `لـ${esc(String(sample.name).split(" ")[0])}` : "للعميل"}</span><div id="offerPreview">${waBubble(offerText(st, sample), st)}</div></div>
                     <button class="ab ab-primary ab-block" type="button" data-a="offer-start"${targets.length ? "" : " disabled"}>${targets.length ? `ابدأ الإرسال ${targets.length === 1 ? `${targets[0].name ? `لـ${esc(String(targets[0].name).split(" ")[0])}` : "للعميل"}` : `(${targets.length} عميل)`}` : "لا يوجد عملاء في هذا الاختيار"}</button>
                     <button class="ab ab-ghost ab-block" type="button" data-a="offer-copy">📋 نسخ الرسالة لحالة واتساب أو قائمة البث</button>
@@ -5956,6 +5971,7 @@
         const c = st && st.targets[st.i];
         if (!c) return;
         window.open(ATHR.waLink(custWa(c), offerText(st, c)), "_blank", "noopener");
+        if (st.camp) sb.from("campaign_sends").upsert({ campaign_id: st.camp.id, phone: c.phone }).then(() => {}, () => {});
         st.sent++;
         st.i++;
         const at = new Date().toISOString();
@@ -5981,14 +5997,22 @@
     async function toggleMarketing(phone) {
         const c = A.customers.find((x) => x.phone === phone);
         if (!c) return;
-        c.marketing = !c.marketing;
+        const on = !c.marketing;
+        if (on && c.unsubscribed_at && !(await askConfirm("هذا العميل أوقف استقبال العروض. لا تفعّلها له إلا إذا طلب ذلك منك. تفعيل؟", "نعم، طلب ذلك"))) return;
+        const before = { marketing: c.marketing, marketing_at: c.marketing_at, marketing_source: c.marketing_source, unsubscribed_at: c.unsubscribed_at };
+        const now = new Date().toISOString();
+        const patch = on ? { marketing: true, marketing_at: now, marketing_source: "admin", unsubscribed_at: null } : { marketing: false, unsubscribed_at: now };
+        Object.assign(c, patch);
         renderCustomers();
-        const { error } = await sb.from("customers").update({ marketing: c.marketing }).eq("phone", phone);
+        const { error } = await sb.from("customers").update(patch).eq("phone", phone);
         if (error) {
-            c.marketing = !c.marketing;
+            Object.assign(c, before);
             renderCustomers();
             toast("تعذر الحفظ. تأكد من الإنترنت.");
-        } else toast(c.marketing ? "سيستقبل العروض" : "لن يستقبل العروض");
+        } else {
+            logAdmin(on ? "تفعيل العروض لعميل" : "إيقاف العروض لعميل", phone, "");
+            toast(on ? "سيستقبل العروض" : "لن يستقبل العروض");
+        }
     }
 
     // أزرار الاستوديو والاختيارات داخل الورقة
@@ -6010,6 +6034,7 @@
         }
         if (d.offerEnds !== undefined) { st.hours = Number(d.offerEnds); saveOfferPref(st); renderOffer({ keepScroll: true }); return true; }
         if (d.offerAud) { st.audience = d.offerAud; renderOffer({ keepScroll: true }); return true; }
+        if (d.offerKind) { st.kind = d.offerKind; renderOffer({ keepScroll: true }); return true; }
         return false;
     }
 
@@ -6026,11 +6051,13 @@
                 st.sent = 0;
                 st.step = "run";
                 saveOfferPref(st);
+                try { st.camp = await createCampaign(st); } catch { st.camp = null; toast("تعذر تسجيل الحملة، سيكتمل الإرسال بدون تتبع نتائجها"); }
                 renderOffer();
                 return true;
             case "offer-copy":
                 if (!st) return true;
                 st.endsAt = st.endsAt || (st.product && st.hours ? Date.now() + st.hours * 36e5 : 0);
+                if (!st.camp) { try { st.camp = await createCampaign({ ...st, name: st.name || `${st.product ? st.product.name : "رسالة عامة"} (نسخ للبث)` }); } catch { /* بدون تتبع */ } }
                 ATHR.store.copyText(offerText(st, null, { broadcast: true }), "نُسخت الرسالة ✓ الصقها في حالة واتساب أو قائمة البث");
                 return true;
             case "offer-send": await offerSend(); return true;
@@ -6042,6 +6069,426 @@
                 return true;
             }
             case "cust-csv": customersCsv(); return true;
+            default: return false;
+        }
+    }
+
+    // =====================================================
+    // MARKETING: موافقة العملاء، السلات المتروكة، الحملات، القوالب، التقارير
+    // لا يوجد مزود رسائل مرتبط بالمتجر: الإرسال يدوي، يُفتح واتساب للعميل ويضغط المدير «إرسال».
+    // نسجّل من فُتحت له الرسالة ونتائج الحملة فقط، ولا نُظهر ذلك على أنه تسليم مؤكد.
+    // =====================================================
+
+    const TPL_DEFAULTS = {
+        order_received: ["تأكيد استلام الطلب", "هلا {name} 👋\nوصلنا طلبك رقم *{order_no}* في {store} ✅\n💰 الإجمالي: *{total}*\nنتواصل معك لتأكيد التوصيل، وشكراً لثقتك 🤍"],
+        order_preparing: ["تجهيز الطلب", "{name}، طلبك رقم *{order_no}* صار قيد التجهيز 📦\nنبلغك أول ما يكون جاهزاً للتوصيل."],
+        order_shipped: ["شحن الطلب", "{name}، طلبك رقم *{order_no}* في الطريق إليك 🚚\nجهّز رقمك للتواصل مع مندوب التوصيل."],
+        order_done: ["اكتمال الطلب", "{name}، تم تسليم طلبك رقم *{order_no}* ✅\nنتمنى أن ينال إعجابك 🤍"],
+        cart_reminder: ["تذكير بالسلة المتروكة", "هلا {name} 👋\nلاحظنا أنك تركت في سلتك:\n{items}\n💰 قيمة السلة: *{cart_value}*\nإذا احتجت أي مساعدة نحن بخدمتك، وتقدر تكمل طلبك من هنا 👇\n{link}"],
+        special_offer: ["عرض خاص", "هلا {name} 👋\n🎉 *عرض خاص من {store}* لعملائنا\n{offer}\n👇 تسوّق الآن:\n{link}"],
+        thanks: ["شكر بعد الشراء", "شكراً لك يا {name} على ثقتك في {store} 🤍\nإذا عجبك طلبك يسعدنا رأيك، ونسعد بخدمتك دائماً."]
+    };
+    const TPL_ORDER_KEYS = ["order_received", "order_preparing", "order_shipped", "order_done", "thanks"];
+    const TPL_MARKETING = new Set(["cart_reminder", "special_offer"]);
+    const CAMP_KINDS = [["offer", "عرض"], ["occasion", "مناسبة"], ["winback", "استرجاع عملاء"], ["repeat", "للمتكررين"], ["cart", "سلات"], ["other", "أخرى"]];
+
+    function mk() {
+        if (!A.mk) A.mk = { carts: null, cartFilter: "abandoned", tpls: null, camps: null, sends: null, days: 30, err: "" };
+        return A.mk;
+    }
+    const dayText = (iso) => (iso ? new Date(iso).toLocaleDateString("ar-OM", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Muscat" }) : "");
+    const normPhone = (o) => (o.phone ? ATHR.customerWhatsapp(o.phone, o.country || "OM") : "");
+
+    function consentText(c) {
+        if (c.unsubscribed_at) return `🔕 أُوقف استقبال العروض ${dayText(c.unsubscribed_at)}`;
+        if (c.marketing && c.marketing_at) return `✅ وافق على العروض ${dayText(c.marketing_at)}`;
+        if (c.marketing) return "✅ يقبل العروض (تاريخ الموافقة غير مسجّل)";
+        return "لم يوافق على العروض";
+    }
+    const consentSource = (c) => ({ checkout: "صفحة إتمام الطلب", admin: "فعّلته أنت يدوياً", order: "طلب سابق" }[c.marketing_source] || "");
+    const unsubLink = (c) => (c && c.unsub_token ? siteLink(`${ATHR.base()}?unsub=${c.unsub_token}`) : "");
+    // سطر إلغاء الاشتراك: يُضاف لكل رسالة تسويقية
+    function optOutLines(c) {
+        const link = unsubLink(c);
+        return `${OPT_OUT_LINE}${link ? `\nلإلغاء الاشتراك من الرابط: ${link}` : ""}`;
+    }
+
+    Object.assign(KIND_TEST, {
+        d30: (c) => daysSince(c.last_order_at) <= 30,
+        d90: (c) => daysSince(c.last_order_at) > 30 && daysSince(c.last_order_at) <= 90,
+        old90: (c) => daysSince(c.last_order_at) > 90,
+        unsub: (c) => Boolean(c.unsubscribed_at),
+        nomk: (c) => !c.marketing && !c.unsubscribed_at
+    });
+
+    // ---------- تحميل ----------
+    async function mkLoadTemplates() {
+        const m = mk();
+        const { data, error } = await sb.from("message_templates").select("key,title,body,enabled,updated_at");
+        if (error) throw error;
+        m.tpls = {};
+        Object.entries(TPL_DEFAULTS).forEach(([key, [title, body]]) => { m.tpls[key] = { key, title, body, enabled: true, saved: false }; });
+        (data || []).forEach((r) => { m.tpls[r.key] = { ...r, saved: true }; });
+    }
+    async function mkLoadCarts() {
+        const { data, error } = await sb.from("abandoned_carts").select("*").order("updated_at", { ascending: false }).limit(500);
+        if (error) throw error;
+        mk().carts = data || [];
+    }
+    async function mkLoadCampaigns() {
+        const [c, s] = await Promise.all([
+            sb.from("campaigns").select("*").order("created_at", { ascending: false }).limit(200),
+            sb.from("campaign_sends").select("campaign_id").limit(20000)
+        ]);
+        if (c.error) throw c.error;
+        const counts = {};
+        ((s && s.data) || []).forEach((r) => { counts[r.campaign_id] = (counts[r.campaign_id] || 0) + 1; });
+        mk().camps = c.data || [];
+        mk().sends = counts;
+    }
+    async function mkEnsure(book) {
+        const jobs = [];
+        if (!A.customersLoaded) jobs.push(loadCustomers());
+        if (!A.ordersLoaded && ["camp", "mkt"].includes(book)) jobs.push(loadOrders());
+        if (book === "carts" && !mk().carts) jobs.push(mkLoadCarts());
+        if (book === "camp" && !mk().camps) jobs.push(mkLoadCampaigns());
+        if (book === "mkt") { if (!mk().carts) jobs.push(mkLoadCarts()); }
+        if (book === "tpl" && !mk().tpls) jobs.push(mkLoadTemplates());
+        if (jobs.length) await Promise.all(jobs);
+    }
+    function mkRender(book) {
+        const body = $("#ordersBody");
+        if (!body) return;
+        const need = (book === "carts" && !mk().carts) || (book === "camp" && !mk().camps) || (book === "tpl" && !mk().tpls) || (book === "mkt" && !mk().carts) || !A.customersLoaded || (["camp", "mkt"].includes(book) && !A.ordersLoaded);
+        if (need) {
+            body.innerHTML = `<div class="adm-empty">جاري التحميل...</div>`;
+            mkEnsure(book).then(() => { if (A.view === "orders" && A.book === book) mkRender(book); })
+                .catch((e) => { body.innerHTML = `<div class="adm-empty">تعذر التحميل${e && e.message ? `: ${esc(e.message)}` : ""}. تأكد من الإنترنت.</div>`; });
+            return;
+        }
+        ({ carts: renderCarts, camp: renderCampaigns, tpl: renderTemplates, mkt: renderMarketingReport })[book]();
+    }
+
+    // ---------- تعبئة القوالب ----------
+    function tplText(key, vars) {
+        const t = mk().tpls && mk().tpls[key];
+        const body = t ? t.body : TPL_DEFAULTS[key][1];
+        let out = body.replace(/\{name\}،\s*/g, vars.name ? `${vars.name}، ` : "").replace(/\s*يا\s*\{name\}/g, vars.name ? ` يا ${vars.name}` : "");
+        out = out.split("\n").filter((line) => !["order_no", "total", "items", "cart_value", "link", "offer"].some((k) => line.includes(`{${k}}`) && !vars[k])).join("\n");
+        out = out.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? vars[k] : m));
+        return out.replace(/[ \t]+\n/g, "\n").replace(/ {2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+    }
+    const SAMPLE_VARS = { name: "أحمد", order_no: "RO-12345", total: "9.500 ر.ع", store: "روا", items: "• كوب حراري ×1", cart_value: "9.500 ر.ع", link: "https://roa-om.com", offer: "خصم 10% على كل الأكواب" };
+
+    // ---------- السلات المتروكة ----------
+    const cartMins = (c) => (Date.now() - new Date(c.updated_at).getTime()) / 6e4;
+    const cartKind = (c) => (c.status === "recovered" ? "rec" : c.status === "dismissed" ? "off" : cartMins(c) < 30 ? "live" : "aband");
+    function cartCustomer(c) { return c.phone ? A.customers.find((x) => x.phone === c.phone) : null; }
+    function cartContactable(c) {
+        if (c.status !== "open" || !c.phone || !c.consent) return false;
+        const cu = cartCustomer(c);
+        return !(cu && (!cu.marketing || cu.unsubscribed_at));
+    }
+    const cartItemsText = (c) => (c.items || []).map((i) => `• ${i.name}${Number(i.qty) > 1 ? ` ×${i.qty}` : ""}`).join("\n");
+
+    function renderCarts() {
+        const body = $("#ordersBody");
+        const m = mk();
+        const all = m.carts;
+        const ab = all.filter((c) => cartKind(c) === "aband");
+        const rec = all.filter((c) => c.status === "recovered");
+        const flt = m.cartFilter;
+        const list = all.filter((c) => (flt === "all" ? true : flt === "contact" ? cartKind(c) === "aband" && cartContactable(c) : flt === "rec" ? c.status === "recovered" : cartKind(c) === "aband"));
+        const sum = (a) => a.reduce((s, c) => s + Number(c.total || 0), 0);
+        const label = { aband: ["متروكة", "aband"], live: ["نشطة الآن", "live"], rec: ["اكتمل الشراء ✅", "rec"], off: ["مُتجاهلة", "off"] };
+        body.innerHTML = `
+            <p class="adm-note">تُسجَّل السلة عندما يضيف الزائر منتجاً، ولا يُحفظ رقمه إلا إذا كتبه في صفحة الطلب مع تفعيل «أرسلوا لي العروض». لا تُرسل أي رسالة تلقائياً: أنت تراجع وتضغط «تذكير» ثم تُرسل من واتساب. السلة المكتملة تُستبعد تلقائياً. القيمة قبل الخصومات والتوصيل.</p>
+            <div class="ob-stats">
+                <div><small>سلات متروكة</small><b>${ab.length}</b></div>
+                <div><small>قيمتها</small><b>${money(sum(ab))}</b></div>
+                <div><small>يمكن التواصل معهم</small><b>${ab.filter(cartContactable).length}</b></div>
+                <div><small>استُعيدت</small><b>${rec.length}</b></div>
+            </div>
+            <div class="seg mk-seg" role="group" aria-label="تصفية السلات">${[["abandoned", "متروكة"], ["contact", "يمكن التواصل"], ["rec", "مستعادة"], ["all", "الكل"]].map(([v, l]) => `<button type="button" data-a="mk-cart-filter" data-mk-v="${v}" aria-pressed="${flt === v}">${l}</button>`).join("")}</div>
+            ${list.length ? list.map((c) => {
+                const [kl, kc] = label[cartKind(c)];
+                const cu = cartCustomer(c);
+                const can = cartContactable(c);
+                return `<article class="oc mk-cart ${kc}">
+                    <header class="oc-head"><b>${c.phone ? `<span dir="ltr">+${esc(c.phone)}</span>${cu && cu.name ? ` · ${esc(cu.name)}` : ""}` : "زائر بدون رقم"}</b><span class="oc-wait ${kc === "aband" ? "new" : ""}">${kl}</span></header>
+                    <ul class="mk-items">${(c.items || []).map((i) => `<li>${esc(i.name)}${Number(i.qty) > 1 ? ` ×${i.qty}` : ""}</li>`).join("")}</ul>
+                    <p class="adm-muted">القيمة <b>${money(c.total)}</b> · آخر نشاط ${esc(sinceText(c.updated_at))}${c.reminded_count ? ` · ذُكّر ${c.reminded_count}× (آخرها ${esc(sinceText(c.reminded_at))})` : ""}${c.recovered_order ? ` · الطلب <span dir="ltr">${esc(c.recovered_order)}</span>` : ""}</p>
+                    ${c.status === "open" && !can ? `<p class="adm-muted">${c.phone ? (cu && (!cu.marketing || cu.unsubscribed_at) ? "العميل لا يستقبل الرسائل التسويقية." : "لا توجد موافقة على الرسائل.") : "لا يمكن التواصل: لم يكتب رقمه."}</p>` : ""}
+                    <div class="oc-actions">
+                        ${can ? `<button type="button" class="ab-mini wa" data-a="mk-cart-remind" data-mk-id="${esc(c.id)}">✉️ جهّز تذكير</button>` : ""}
+                        ${c.status === "open" ? `<button type="button" class="ab-mini" data-a="mk-cart-dismiss" data-mk-id="${esc(c.id)}">تجاهل</button>` : ""}
+                        <button type="button" class="ab-mini danger" data-a="mk-cart-del" data-mk-id="${esc(c.id)}">🗑️ حذف</button>
+                    </div>
+                </article>`;
+            }).join("") : `<div class="adm-empty">${all.length ? "لا توجد سلات في هذا التصنيف." : "لا توجد سلات مسجّلة بعد. تبدأ التسجيل من الآن مع أي زائر يضيف منتجاً للسلة."}</div>`}`;
+    }
+
+    async function mkCampaignByCode(code, name, kind) {
+        const { data } = await sb.from("campaigns").select("id,code").eq("code", code).maybeSingle();
+        if (data) return data;
+        const { data: row, error } = await sb.from("campaigns").insert({ code, name, kind, audience: "cart", created_by: await actorEmail() }).select("id,code").single();
+        if (error) throw error;
+        mk().camps = null;
+        return row;
+    }
+    async function actorEmail() {
+        try { const { data } = await sb.auth.getSession(); return (data && data.session && data.session.user && data.session.user.email) || ""; } catch { return ""; }
+    }
+
+    function openCartRemind(id) {
+        const c = mk().carts.find((x) => x.id === id);
+        if (!c) return;
+        const cu = cartCustomer(c);
+        const vars = { name: firstName(cu && cu.name), store: ATHR.storeName(cfg()), items: cartItemsText(c), cart_value: money(c.total), link: siteLink(`${ATHR.base()}?ref=offer&cmp=cart`), order_no: "", total: "", offer: "" };
+        const text = `${tplText("cart_reminder", vars)}\n\n${optOutLines(cu)}`;
+        openOrderSheet(`${offerSheetHead("✉️ تذكير بالسلة")}
+            <div class="af-stack">
+                <p class="adm-sentence">لـ <b dir="ltr">+${esc(c.phone)}</b> · سلة بقيمة <b>${money(c.total)}</b>. عدّل النص إذا تحب، ثم افتح واتساب وأرسلها بنفسك. القالب من تبويب «القوالب».</p>
+                <textarea class="ai" id="mkCartText" rows="10">${esc(text)}</textarea>
+                <button class="ab ab-primary ab-block" type="button" data-a="mk-cart-send" data-mk-id="${esc(c.id)}">${ATHR.views.waIcon()}افتح واتساب للعميل</button>
+                <p class="adm-muted">لا تُرسل الرسالة من المتجر. بعد فتح واتساب نسجّل أنك ذكّرته حتى لا تكرر عليه.</p>
+            </div>`);
+    }
+
+    async function cartSend(id) {
+        const c = mk().carts.find((x) => x.id === id);
+        const ta = $("#mkCartText");
+        if (!c || !ta) return;
+        window.open(ATHR.waLink(ATHR.customerWhatsapp(c.phone, "XX"), ta.value), "_blank", "noopener");
+        c.reminded_at = new Date().toISOString();
+        c.reminded_count = (c.reminded_count || 0) + 1;
+        const { error } = await sb.from("abandoned_carts").update({ reminded_at: c.reminded_at, reminded_count: c.reminded_count }).eq("id", c.id);
+        try {
+            const camp = await mkCampaignByCode("cart", "تذكير السلات المتروكة", "cart");
+            await sb.from("campaign_sends").upsert({ campaign_id: camp.id, phone: c.phone });
+        } catch { /* السجل اختياري */ }
+        logAdmin("تذكير بسلة متروكة", c.phone, money(c.total));
+        if (error) toast("تعذر تسجيل التذكير");
+        closeOrderSheet();
+        renderCarts();
+    }
+
+    // ---------- الحملات ----------
+    function newCampCode() {
+        return `c${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 5)}`;
+    }
+    async function createCampaign(st) {
+        const kindName = CAMP_KINDS.find(([k]) => k === st.kind);
+        const name = String(st.name || "").trim().slice(0, 80) || `${st.product ? st.product.name : "رسالة عامة"} · ${dayText(new Date())}`;
+        const { data, error } = await sb.from("campaigns").insert({
+            code: newCampCode(), name, kind: kindName ? st.kind : "offer", audience: st.single ? "single" : st.audience,
+            message: String(st.text || "").slice(0, 2000), product_id: st.product ? st.product.id : null, created_by: await actorEmail()
+        }).select("id,code,name").single();
+        if (error) throw error;
+        mk().camps = null;
+        logAdmin("إنشاء حملة", name, `${st.single ? "عميل واحد" : (OFFER_AUDIENCE.find(([k]) => k === st.audience) || [])[1] || ""}`);
+        return data;
+    }
+
+    function campStats(camp) {
+        const orders = (A.orders || []).filter((o) => o.campaign === camp.code && !o.hidden);
+        const sent = mk().sends[camp.id] || 0;
+        return { sent, orders: orders.length, sales: orders.reduce((s, o) => s + Number(o.total || 0), 0) };
+    }
+
+    function renderCampaigns() {
+        const body = $("#ordersBody");
+        const list = mk().camps;
+        const tot = list.reduce((a, c) => { const s = campStats(c); a.sent += s.sent; a.orders += s.orders; a.sales += s.sales; return a; }, { sent: 0, orders: 0, sales: 0 });
+        const optedIn = A.customers.filter((c) => c.marketing && !c.unsubscribed_at).length;
+        body.innerHTML = `
+            <p class="adm-note">الحملة = رسالة تُرسل لعملاء وافقوا على العروض. واتساب لا يسمح بالإرسال التلقائي هنا، فتضغط «أرسل» لكل عميل ونسجّل من فُتحت له الرسالة (وليس تسليماً مؤكداً). الطلبات تُنسب للحملة عندما يطلب العميل من رابطها خلال 7 أيام. كل رسالة فيها رابط إلغاء الاشتراك.</p>
+            <div class="offer-hero"><div class="oh-txt"><b>📣 حملة جديدة</b><small>اختر المنتج والرسالة والفئة (متكررون، غائبون، جدد…)، أو رسالة مناسبة.</small></div>
+                <button class="ab ab-primary" type="button" data-a="offer-open"${optedIn ? "" : " disabled"}>إنشاء حملة (${optedIn})</button></div>
+            <div class="ob-stats">
+                <div><small>الحملات</small><b>${list.length}</b></div>
+                <div><small>فُتحت لهم رسالة</small><b>${tot.sent}</b></div>
+                <div><small>طلبات منها</small><b>${tot.orders}</b></div>
+                <div><small>مبيعاتها</small><b>${money(tot.sales)}</b></div>
+            </div>
+            ${list.length ? list.map((c) => {
+                const s = campStats(c);
+                const kind = (CAMP_KINDS.find(([k]) => k === c.kind) || [, "عرض"])[1];
+                const aud = c.audience === "single" ? "عميل واحد" : c.audience === "cart" ? "سلات" : (OFFER_AUDIENCE.find(([k]) => k === c.audience) || [, ""])[1];
+                return `<article class="oc mk-camp">
+                    <header class="oc-head"><b>${esc(c.name)}</b><span class="oc-wait">${esc(kind)}</span></header>
+                    <p class="adm-muted">${esc(dayText(c.created_at))}${aud ? ` · ${esc(aud)}` : ""} · الرمز <span dir="ltr">${esc(c.code)}</span></p>
+                    <div class="or-grid"><div><small>فُتحت لهم</small><b>${s.sent}</b></div><div><small>طلبوا</small><b>${s.orders}</b></div><div><small>المبيعات</small><b>${money(s.sales)}</b></div><div><small>نسبة الطلب</small><b>${s.sent && s.orders <= s.sent ? `${Math.round((s.orders / s.sent) * 100)}%` : "—"}</b></div></div>
+                    ${c.message ? `<details class="mk-msg"><summary>نص الرسالة</summary><pre>${esc(c.message)}</pre></details>` : ""}
+                </article>`;
+            }).join("") : `<div class="adm-empty">لا توجد حملات مسجّلة بعد. أول حملة ترسلها من هنا (أو من استوديو العروض) تظهر نتائجها هنا.</div>`}`;
+    }
+
+    // ---------- القوالب ----------
+    function renderTemplates() {
+        const body = $("#ordersBody");
+        const m = mk();
+        const keys = Object.keys(TPL_DEFAULTS);
+        body.innerHTML = `
+            <p class="adm-note">كل قالب قابل للتعديل. المتغيرات: <span dir="ltr">{name} {order_no} {total} {store} {items} {cart_value} {link} {offer}</span>. السطر الذي متغيره فارغ يُحذف تلقائياً. قوالب الطلب تظهر في بطاقة كل طلب (زر «💬 رسالة»)، وقالب السلة في تبويب السلات. القالبان التسويقيان يُضاف لهما رابط إلغاء الاشتراك.</p>
+            ${keys.map((k) => {
+                const t = m.tpls[k];
+                return `<article class="oc mk-tpl" data-tpl="${k}">
+                    <header class="oc-head"><b>${esc(t.title)}</b>${TPL_MARKETING.has(k) ? `<span class="oc-wait">تسويقي</span>` : ""}</header>
+                    <textarea class="ai" id="tpl-${k}" rows="6" maxlength="1500">${esc(t.body)}</textarea>
+                    <div class="mk-prev" id="tplPrev-${k}"></div>
+                    <div class="oc-actions">
+                        <button type="button" class="ab-mini" data-a="mk-tpl-prev" data-mk-key="${k}">👀 معاينة</button>
+                        <button type="button" class="ab-mini prep" data-a="mk-tpl-save" data-mk-key="${k}">حفظ</button>
+                        <button type="button" class="ab-mini" data-a="mk-tpl-reset" data-mk-key="${k}">استرجاع الأصلي</button>
+                    </div>
+                </article>`;
+            }).join("")}`;
+    }
+    async function tplSave(key) {
+        const ta = $(`#tpl-${key}`);
+        const m = mk();
+        if (!ta) return;
+        const text = ta.value.trim();
+        if (!text) { toast("اكتب نص القالب"); return; }
+        const row = { key, title: m.tpls[key].title, body: text.slice(0, 1500), enabled: true, updated_at: new Date().toISOString() };
+        const { error } = await sb.from("message_templates").upsert(row);
+        if (error) { toast("تعذر حفظ القالب"); return; }
+        m.tpls[key] = { ...row, saved: true };
+        logAdmin("تعديل قالب رسالة", row.title, "");
+        toast("حُفظ القالب ✓");
+    }
+    function tplPreview(key) {
+        const ta = $(`#tpl-${key}`);
+        const box = $(`#tplPrev-${key}`);
+        if (!ta || !box) return;
+        const m = mk();
+        const prev = m.tpls[key].body;
+        m.tpls[key].body = ta.value;
+        const txt = tplText(key, SAMPLE_VARS);
+        m.tpls[key].body = prev;
+        box.innerHTML = `<div class="wa-chat"><div class="wa-bubble"><div class="wa-text">${esc(txt).replace(/\*([^*\n]+)\*/g, "<b>$1</b>").replace(/\n/g, "<br>")}</div></div></div>`;
+    }
+
+    // رسائل الطلب بالقوالب (زر «💬 رسالة» في بطاقة الطلب)
+    async function openOrderMessages(id) {
+        const o = A.orders.find((x) => x.id === id);
+        if (!o || !o.phone) return;
+        if (!mk().tpls) { try { await mkLoadTemplates(); } catch { mk().tpls = null; } }
+        if (!mk().tpls) { mk().tpls = {}; Object.entries(TPL_DEFAULTS).forEach(([key, [title, body]]) => { mk().tpls[key] = { key, title, body, enabled: true }; }); }
+        const vars = { name: firstName(o.customer_name), store: ATHR.storeName(cfg()), order_no: o.order_no || "", total: money(o.total), items: "", cart_value: "", link: "", offer: "" };
+        openOrderSheet(`${offerSheetHead("💬 رسالة للعميل")}
+            <div class="af-stack">
+                <p class="adm-muted">اختر القالب ثم أرسله من واتساب. يمكنك تعديل القوالب من الدفتر ← القوالب.</p>
+                ${TPL_ORDER_KEYS.map((k) => `<div class="mk-msgrow"><b>${esc(mk().tpls[k].title)}</b><pre>${esc(tplText(k, vars))}</pre><button type="button" class="ab-mini wa" data-a="mk-order-send" data-mk-id="${esc(o.id)}" data-mk-key="${k}">أرسل في واتساب</button></div>`).join("")}
+            </div>`);
+    }
+
+    // ---------- تقرير التسويق ----------
+    function renderMarketingReport() {
+        const body = $("#ordersBody");
+        const m = mk();
+        const days = m.days;
+        const since = days ? Date.now() - days * 864e5 : 0;
+        const live = (A.orders || []).filter((o) => !o.hidden).slice().sort((a, b) => new Date(a.ordered_at || a.created_at) - new Date(b.ordered_at || b.created_at));
+        const seen = new Set();
+        let repeatOrders = 0;
+        const repeaters = new Set();
+        const inP = [];
+        live.forEach((o) => {
+            const t = new Date(o.ordered_at || o.created_at).getTime();
+            const ph = normPhone(o);
+            const isRepeat = ph && seen.has(ph);
+            if (ph) seen.add(ph);
+            if (t >= since) { inP.push(o); if (isRepeat) { repeatOrders++; repeaters.add(ph); } }
+        });
+        const cs = A.customers;
+        const newCust = cs.filter((c) => c.first_order_at && new Date(c.first_order_at).getTime() >= since).length;
+        const repeatCust = cs.filter((c) => c.orders_count > 1).length;
+        const carts = m.carts || [];
+        const upd = (c) => new Date(c.updated_at).getTime() >= since;
+        const ab = carts.filter((c) => cartKind(c) === "aband" && upd(c));
+        const rec = carts.filter((c) => c.status === "recovered" && upd(c));
+        const sum = (a, f) => a.reduce((s, x) => s + Number(f(x) || 0), 0);
+        const campOrders = inP.filter((o) => o.campaign);
+        const legacyOffer = inP.filter((o) => o.channel === "offer" && !o.campaign);
+        const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "—");
+        const stat = (l, v, s) => `<div><small>${l}</small><b>${v}</b>${s ? `<small class="adm-muted">${s}</small>` : ""}</div>`;
+        body.innerHTML = `
+            <div class="seg mk-seg" role="group" aria-label="الفترة">${[[7, "7 أيام"], [30, "30 يوم"], [90, "90 يوم"], [0, "كل الفترة"]].map(([v, l]) => `<button type="button" data-a="mk-days" data-mk-v="${v}" aria-pressed="${days === v}">${l}</button>`).join("")}</div>
+            <section class="prof-sec"><h3>👥 العملاء</h3><div class="ob-stats">
+                ${stat("عملاء جدد", newCust)}
+                ${stat("عملاء متكررون (الكل)", repeatCust, `من ${cs.length} عميل`)}
+                ${stat("معدل تكرار الشراء", pct(repeatCust, cs.length), "عملاء طلبوا أكثر من مرة")}
+                ${stat("طلبات متكررة بالفترة", repeatOrders, `من ${repeaters.size} عميل`)}
+            </div></section>
+            <section class="prof-sec"><h3>🛒 السلات المتروكة</h3><div class="ob-stats">
+                ${stat("متروكة", ab.length, money(sum(ab, (c) => c.total)))}
+                ${stat("مستعادة", rec.length, money(sum(rec, (c) => c.total)))}
+                ${stat("نسبة الاستعادة", pct(rec.length, rec.length + ab.length))}
+            </div>${carts.length ? "" : `<p class="adm-muted">لا توجد سلات مسجّلة بعد: التسجيل بدأ مع هذا التحديث.</p>`}</section>
+            <section class="prof-sec"><h3>📣 الحملات</h3><div class="ob-stats">
+                ${stat("طلبات من الحملات", campOrders.length)}
+                ${stat("مبيعات الحملات", money(sum(campOrders, (o) => o.total)))}
+                ${stat("طلبات من روابط عروض قديمة", legacyOffer.length, "قبل نظام الحملات")}
+            </div>${campOrders.length ? "" : `<p class="adm-muted">لا توجد طلبات منسوبة لحملات بعد. تظهر هنا عندما يطلب عميل من رابط حملة أرسلتها من تبويب الحملات.</p>`}</section>
+            <section class="prof-sec"><h3>🔔 الموافقات</h3><div class="ob-stats">
+                ${stat("يقبلون العروض", cs.filter((c) => c.marketing && !c.unsubscribed_at).length)}
+                ${stat("لهم تاريخ موافقة", cs.filter((c) => c.marketing && c.marketing_at).length)}
+                ${stat("أُوقف استقبالهم", cs.filter((c) => c.unsubscribed_at).length)}
+            </div></section>
+            <p class="adm-muted">الأرقام محسوبة من ${live.length >= 1000 ? "آخر 1000 طلب" : "كل الطلبات الظاهرة"}، وطلبات الحملات تُنسب من لحظة تفعيل هذا النظام فقط. المبيعات = إجمالي الطلبات شامل التوصيل، وليست ربحاً.</p>`;
+    }
+
+    // ---------- النقرات ----------
+    async function mktClick(d) {
+        const m = mk();
+        switch (d.a) {
+            case "mk-cart-filter": m.cartFilter = d.mkV; renderCarts(); return true;
+            case "mk-cart-remind": openCartRemind(d.mkId); return true;
+            case "mk-cart-send": await cartSend(d.mkId); return true;
+            case "mk-cart-dismiss": {
+                const c = m.carts.find((x) => x.id === d.mkId);
+                if (!c) return true;
+                const { error } = await sb.from("abandoned_carts").update({ status: "dismissed" }).eq("id", c.id);
+                if (error) { toast("تعذر الحفظ"); return true; }
+                c.status = "dismissed";
+                renderCarts();
+                return true;
+            }
+            case "mk-cart-del": {
+                if (!(await askConfirm("حذف هذه السلة من السجل؟", "حذف"))) return true;
+                const { error } = await sb.from("abandoned_carts").delete().eq("id", d.mkId);
+                if (error) { toast("تعذر الحذف"); return true; }
+                m.carts = m.carts.filter((x) => x.id !== d.mkId);
+                renderCarts();
+                return true;
+            }
+            case "mk-tpl-prev": tplPreview(d.mkKey); return true;
+            case "mk-tpl-save": await tplSave(d.mkKey); tplPreview(d.mkKey); return true;
+            case "mk-tpl-reset": {
+                const def = TPL_DEFAULTS[d.mkKey];
+                if (!def || !(await askConfirm("استرجاع النص الأصلي لهذا القالب؟", "استرجاع"))) return true;
+                const ta = $(`#tpl-${d.mkKey}`);
+                if (ta) ta.value = def[1];
+                await tplSave(d.mkKey);
+                tplPreview(d.mkKey);
+                return true;
+            }
+            case "mk-days": m.days = Number(d.mkV); renderMarketingReport(); return true;
+            case "mk-order-msg": await openOrderMessages(d.mkId); return true;
+            case "mk-order-send": {
+                const o = A.orders.find((x) => x.id === d.mkId);
+                if (!o) return true;
+                const vars = { name: firstName(o.customer_name), store: ATHR.storeName(cfg()), order_no: o.order_no || "", total: money(o.total), items: "", cart_value: "", link: "", offer: "" };
+                window.open(customerWa(o, tplText(d.mkKey, vars)), "_blank", "noopener");
+                return true;
+            }
+            case "mk-copy-unsub": {
+                const c = A.customers.find((x) => x.phone === d.mkPhone);
+                if (c) ATHR.store.copyText(unsubLink(c), "نُسخ رابط إلغاء الاشتراك ✓");
+                return true;
+            }
             default: return false;
         }
     }
@@ -6629,6 +7076,7 @@
                     ${giftTo(o) && o.gift_phone ? `<button type="button" class="ab-mini wa" data-order-wa-gift="${esc(o.id)}">واتساب المُهدى إليه</button>` : ""}
                     ${giftTo(o) && o.gift_phone && cfg().sales.gift_card !== false ? `<button type="button" class="ab-mini wa" data-order-gift-card="${esc(o.id)}">💌 أرسل بطاقة الإهداء</button>` : ""}
                     ${o.status === "new" ? `<button type="button" class="ab-mini prep" data-order-prep="${esc(o.id)}">جاري التجهيز</button>` : ""}
+                    ${o.phone ? `<button type="button" class="ab-mini" data-a="mk-order-msg" data-mk-id="${esc(o.id)}">💬 رسالة</button>` : ""}
                     ${o.status === "new" && o.phone ? `<button type="button" class="ab-mini" data-order-remind="${esc(o.id)}">تذكير بالطلب</button>` : ""}
                     ${o.status === "delivered" && o.phone ? `<button type="button" class="ab-mini wa" data-order-review="${esc(o.id)}">اطلب تقييم</button>` : ""}
                     <button type="button" class="ab-mini" data-order-copy="${esc(o.id)}">نسخ</button>

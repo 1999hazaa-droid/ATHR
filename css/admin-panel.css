@@ -1358,3 +1358,15 @@ html.theme-dark .wa .link-mini { color: #F1B7C0; }
 .cp-checks { display: grid; gap: 4px; max-height: 190px; overflow: auto; margin-top: 8px; padding: 6px 0; border-top: 1px dashed var(--a-line); }
 .cp-checks > b { font-size: 13px; color: var(--a-muted); }
 .cp-checks label { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+
+/* التسويق وإدارة العملاء */
+.cust-consent{display:block;margin-top:2px}
+#ordersBody>.mk-seg{margin:8px 0;flex-shrink:0;flex-wrap:wrap;overflow:visible;min-height:max-content;width:auto;border-radius:18px}
+#ordersBody>.prof-sec,#ordersBody>.ob-stats,#ordersBody>.offer-hero{flex-shrink:0}
+.mk-items{margin:6px 0;padding:0 18px;line-height:1.7}
+.mk-cart.live{opacity:.8}.mk-cart.rec{border-inline-start:4px solid #2e9d57}.mk-cart.aband{border-inline-start:4px solid #d9822b}.mk-cart.off{opacity:.6}
+.mk-tpl textarea{width:100%;margin:6px 0}
+.mk-prev{margin:6px 0}
+.mk-msg pre,.mk-msgrow pre{white-space:pre-wrap;font:inherit;background:rgba(0,0,0,.04);border-radius:10px;padding:10px;margin:6px 0}
+.mk-msgrow{border-bottom:1px solid rgba(0,0,0,.08);padding:10px 0}
+.adm-tabs,.adm-tabs[role=tablist]{overflow-x:auto}
