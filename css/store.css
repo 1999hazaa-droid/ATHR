@@ -3150,3 +3150,12 @@ html.lb-open { overflow: hidden; }
 .pdp-info .pdp-desc { margin: 4px 0 0; }
 .reviews-none { margin: 4px 0 18px; text-align: center; font-size: 14px; }
 .reviews-none a { color: var(--muted); text-decoration: underline; }
+
+/* ملاحظة شرط التوصيل المجاني تحت خيارات التوصيل */
+.ship-free-note { margin: 10px 0 0; font-size: 13px; line-height: 1.6; }
+
+/* مساحة لمس أكبر للأزرار الصغيرة على الجوال (بدون تغيير حجمها المرئي) */
+.sw::before, .s-clear::before { content: ""; position: absolute; inset: -7px; }
+.s-clear { position: relative; }
+.ad-dots button { position: relative; }
+.ad-dots button::after { content: ""; position: absolute; inset: -8px -3px; }

@@ -503,8 +503,8 @@
         const seen = new Set();
         const out = [];
         V.validBundles(v).forEach((b) => {
-            const g = v.groups.get(b.a);
-            const key = `${g ? g[0].id : b.a}|${b.b}`;
+            const pa = v.byId.get(b.a), pb = v.byId.get(b.b);
+            const key = pa && pb ? `${V.pname(pa)}|${V.pname(pb)}|${b.pct}` : `${b.a}|${b.b}`;
             if (seen.has(key)) return;
             seen.add(key);
             out.push(b);
@@ -564,6 +564,19 @@
             groups.get(key).push(c);
         });
         return Array.from(groups.entries()).map(([names, countries]) => ({ names, countries }));
+    };
+
+    // عبارة قصيرة موحّدة لشرط التوصيل المجاني (الشرط «من المبلغ فأكثر» وليس «فوق»)
+    V.freeShort = function (v, { inOman = false } = {}) {
+        const cfg = v.cfg;
+        const amount = ATHR.trimZeros(money(v, cfg.order.free_min));
+        const home = ATHR.freeHomePrice(cfg);
+        if (ATHR.freeOfficeOnly(cfg)) {
+            return home !== null
+                ? t("للطلبات من {amount} فأكثر{where}: التوصيل للمكتب مجاني وللبيت بـ{home}", { amount, where: inOman ? t(" داخل عُمان") : "", home: ATHR.trimZeros(money(v, home)) })
+                : t("للطلبات من {amount} فأكثر{where}: التوصيل للمكتب مجاني", { amount, where: inOman ? t(" داخل عُمان") : "" });
+        }
+        return t("توصيل مجاني للطلبات من {amount} فأكثر{where}", { amount, where: inOman ? t(" داخل عُمان") : "" });
     };
 
     V.freeLine = function (v) {
@@ -713,7 +726,7 @@
         const free = cfg.order.free_enabled && Number(cfg.order.free_min) > 0;
         const cod = (cfg.order.payments || []).some((p) => p.enabled && p.type === "cod");
         return [
-            free ? [V.icon.tag, ATHR.freeOfficeOnly(cfg) ? t("توصيل مجاني للمكتب فوق {amount}", { amount: ATHR.trimZeros(money(v, cfg.order.free_min)) }) : t("توصيل مجاني فوق {amount}", { amount: ATHR.trimZeros(money(v, cfg.order.free_min)) })] : null,
+            free ? [V.icon.tag, V.freeShort(v)] : null,
             [V.icon.card, cod ? V.codText(v) : t("تحويل بنكي آمن")],
             [V.icon.truck, gulf ? t("توصيل للخليج") : t("توصيل لكل عُمان")]
         ].filter(Boolean);
@@ -844,8 +857,8 @@
         return b.real && b.list.slice(0, 3).some((x) => x.id === p.id || (v.groups.get(p.id) || []).includes(x));
     };
 
-    // وصل حديثاً: المضاف خلال آخر 60 يوماً فقط (بتاريخ الإضافة الفعلي)
-    V.NEW_DAYS = 60;
+    // وصل حديثاً: المضاف خلال آخر 30 يوماً فقط (بتاريخ الإضافة الفعلي)
+    V.NEW_DAYS = 30;
     V.newArrivals = function (v, exclude) {
         const gift = V.giftCategory(v);
         const since = Date.now() - V.NEW_DAYS * 864e5;
@@ -863,7 +876,8 @@
         mark(gifts);
         const best = V.bestSellers(v).filter((p) => !used.has(p.id));
         mark(best);
-        const fresh = V.newArrivals(v, used);
+        let fresh = V.newArrivals(v, used);
+        if (fresh.length < 2) fresh = [];
         mark(fresh);
         return { gifts, best, fresh, used };
     };
@@ -1471,8 +1485,8 @@
         const min = Number(cfg.order.free_min) || 0;
         if (cfg.order.free_enabled && min > 0 && ATHR.freeAppliesTo(cfg, v.country)) {
             items.push([ATHR.freeOfficeOnly(cfg)
-                ? (Number(p.price) >= min ? t("التوصيل للمكتب مجاناً") : t("توصيل مجاني للمكتب فوق {amount}", { amount: ATHR.trimZeros(local(v, min)) }))
-                : (Number(p.price) >= min ? t("الشحن مجاناً") : t("شحن مجاني فوق {amount}", { amount: ATHR.trimZeros(local(v, min)) })), true]);
+                ? (Number(p.price) >= min ? t("التوصيل للمكتب مجاناً") : t("توصيل مجاني للمكتب للطلبات من {amount} فأكثر", { amount: ATHR.trimZeros(local(v, min)) }))
+                : (Number(p.price) >= min ? t("الشحن مجاناً") : t("شحن مجاني للطلبات من {amount} فأكثر", { amount: ATHR.trimZeros(local(v, min)) })), true]);
         }
         const pays = ATHR.paymentsFor(cfg, v.country);
         if (pays.some((x) => x.type === "cod")) items.push([V.codText(v)]);
@@ -1637,7 +1651,6 @@
                         ${V.bundleOffers(v, p)}
                         ${desc ? V.descHTML(desc) : ""}
                         ${V.deliveryBox(v, p)}
-                        ${V.trust(v)}
                         ${p.video_url && ATHR.isUrl(p.video_url) ? `<div class="pdp-details">
                             <a class="btn btn-ghost btn-sm" href="${esc(p.video_url)}" target="_blank" rel="noopener">▶ ${esc(t("شاهد فيديو المنتج"))}</a>
                         </div>` : ""}
@@ -1782,9 +1795,7 @@
         const cod = (cfg.order.payments || []).some((p) => p.enabled && p.type === "cod");
         const points = [
             [V.icon.truck, gulf ? t("توصيل لكل دول الخليج") : t("توصيل لكل ولايات عُمان")],
-            free ? [V.icon.tag, gulf && enabled.filter((c) => ATHR.freeAppliesTo(cfg, c.code)).every((c) => c.code === ATHR.BASE_COUNTRY)
-                ? (ATHR.freeOfficeOnly(cfg) ? t("توصيل مجاني للمكتب في عُمان فوق {amount}", { amount: money(v, cfg.order.free_min) }) : t("توصيل مجاني في عُمان فوق {amount}", { amount: money(v, cfg.order.free_min) }))
-                : (ATHR.freeOfficeOnly(cfg) ? t("توصيل مجاني للمكتب فوق {amount}", { amount: money(v, cfg.order.free_min) }) : t("توصيل مجاني فوق {amount}", { amount: money(v, cfg.order.free_min) }))] : null,
+            free ? [V.icon.tag, V.freeShort(v, { inOman: gulf && enabled.filter((c) => ATHR.freeAppliesTo(cfg, c.code)).every((c) => c.code === ATHR.BASE_COUNTRY) })] : null,
             [V.icon.card, cod ? V.codText(v) : t("تحويل بنكي آمن")]
         ].filter(Boolean);
         const socials = (cfg.texts.socials || []).filter((x) => ATHR.isUrl(x.url));

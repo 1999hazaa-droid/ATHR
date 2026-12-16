@@ -2265,6 +2265,7 @@
                                     <span class="opt-price" data-ship-price="${esc(d.id)}"></span>
                                 </label>`).join("")}
                             </div>` : `<p class="err">${esc(t("التوصيل إلى {country} غير متاح حاليًا. تواصل معنا عبر واتساب.", { country: L(c, "name") }))}</p>`}
+                            ${delivery.length && cfg.order.free_enabled && Number(cfg.order.free_min) > 0 && ATHR.freeAppliesTo(cfg, c.code) ? `<p class="muted ship-free-note">${esc(V.freeLine(v()))}</p>` : ""}
                             <div id="addressField"></div>
                             ${cfg.order.show_notes ? field("notes", t("ملاحظات (اختياري)"), `<textarea class="input" name="notes" rows="2" maxlength="500">${esc(keep ? keep.notes || "" : "")}</textarea>`) : ""}
                         </div>
