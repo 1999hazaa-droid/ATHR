@@ -4749,6 +4749,7 @@
         if (d.a && /^sp-/.test(d.a) && await spClick(d)) return;
         if (d.a && /^iv-/.test(d.a) && await ivClick(d)) return;
         if (d.a && /^dl-/.test(d.a) && await dlClick(d)) return;
+        if (d.a && /^py-/.test(d.a) && await pyClick(d)) return;
         if (d.a && /^mk-/.test(d.a) && await mktClick(d)) return;
         if (d.a && /^(offer|cust)-/.test(d.a) && await customersClick(d)) return;
         if (d.custKind) {
@@ -5707,7 +5708,7 @@
 
     function renderBook() {
         const pending = A.reviews.filter((r) => r.status === "pending").length;
-        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["ads", "📢 الإعلانات"], ["delivery", "🚚 التوصيل"], ["inventory", "📦 المخزون"], ["support", `🎧 خدمة العملاء${((A.sp && A.sp.rows) || []).filter((x) => x.status === "new").length ? ` (${A.sp.rows.filter((x) => x.status === "new").length})` : ""}`], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
+        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["ads", "📢 الإعلانات"], ["delivery", "🚚 التوصيل"], ["pay", "💳 المدفوعات"], ["inventory", "📦 المخزون"], ["support", `🎧 خدمة العملاء${((A.sp && A.sp.rows) || []).filter((x) => x.status === "new").length ? ` (${A.sp.rows.filter((x) => x.status === "new").length})` : ""}`], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
         root().innerHTML = `
             <div class="adm-shell">
                 <header class="adm-top">
@@ -5759,6 +5760,7 @@
         else if (A.book === "support") renderSupportBook();
         else if (A.book === "inventory") renderInventory();
         else if (A.book === "delivery") renderDelivery();
+        else if (A.book === "pay") renderPayments();
         else if (A.book === "customers") renderCustomers();
         else if (["carts", "camp", "tpl", "mkt"].includes(A.book)) mkRender(A.book);
         else renderOrdersList();
@@ -7575,6 +7577,199 @@
         }
         return false;
     }
+
+    // =====================================================
+    //  💳 المدفوعات والفواتير
+    //  المتجر ما عنده بوابة دفع إلكترونية (الدفع عند الاستلام + تحويل بنكي بإيصال واتساب)، فحالة الدفع تُسجَّل يدوياً منك بعد التأكد
+    //  من استلام المبلغ. الطلبات اللي ما سجّلت لها دفعة تظهر «بانتظار الدفع»، ولا نعدّل أي طلب سابق.
+    // =====================================================
+    const PY_ST = { pending: "بانتظار الدفع", paid: "مدفوع", failed: "فشل الدفع", cancelled: "ملغي", refunded: "مسترد" };
+    const PY_ERR = { amount_required: "اكتب المبلغ المستلم.", reference_used: "رقم المرجع مستخدم في طلب آخر.", already_refunded: "هذا الطلب مسترد بالكامل.", not_paid: "ما فيه دفعة مسجّلة كمدفوعة لهذا الطلب.", exceeds_paid: "مبلغ الاسترداد أكبر من المدفوع.", reason_required: "اكتب سبب الاسترداد.", bad_amount: "المبلغ غير صحيح.", forbidden: "هذه العملية للإدارة فقط.", order_not_found: "رقم الطلب غير موجود." };
+    const pyErr = (e) => { const m = String((e && e.message) || ""); const k = Object.keys(PY_ERR).find((x) => m.includes(x)); return PY_ERR[k] || "تعذّرت العملية، حاول مرة ثانية."; };
+    function pyState() {
+        if (!A.py) A.py = { sec: "list", pay: {}, ref: [], inv: {}, icfg: null, ship: {}, loaded: false, loading: false, err: "", st: "all", q: "", p: "30", gran: "day" };
+        return A.py;
+    }
+    async function pyLoad() {
+        const D = pyState();
+        if (D.loading) return;
+        D.loading = true; D.err = "";
+        try {
+            const [pa, rf, iv, cf, sh] = await Promise.all([
+                sb.from("payments").select("*").limit(10000), sb.from("refunds").select("*").order("created_at", { ascending: false }).limit(10000),
+                sb.from("invoices").select("invoice_no,order_no,issued_at").limit(10000), sb.from("invoice_cfg").select("*").eq("id", 1).maybeSingle(),
+                sb.from("shipments").select("order_no,carrier_cost").limit(10000)
+            ]);
+            [pa, rf, iv, cf, sh].forEach((x) => { if (x.error) throw x.error; });
+            D.pay = {}; (pa.data || []).forEach((r) => { D.pay[r.order_no] = r; });
+            D.ref = rf.data || []; D.inv = {}; (iv.data || []).forEach((r) => { D.inv[r.order_no] = r; });
+            D.icfg = cf.data || {}; D.ship = {}; (sh.data || []).forEach((r) => { D.ship[r.order_no] = r; });
+            D.loaded = true;
+            if (!anState().orders) await anLoad(); else loadCosts();
+        } catch { D.err = "تعذّر تحميل بيانات المدفوعات، تأكد من الاتصال."; }
+        D.loading = false;
+        if (A.view === "orders" && A.book === "pay") renderPayments();
+    }
+    const pyOf = (o) => { const p = pyState().pay[o.order_no]; return { st: p ? p.status : "pending", p }; };
+    const pyRefunded = (no) => r3(pyState().ref.filter((x) => x.order_no === no).reduce((s, x) => s + Number(x.amount), 0));
+    const pyDay = (iso, gran) => { const d = new Date(new Date(iso).getTime() + 4 * 36e5).toISOString(); return gran === "month" ? d.slice(0, 7) : d.slice(0, 10); };
+    function pyOrders() {
+        const D = pyState(), q = D.q.trim().toLowerCase();
+        const from = D.p === "all" ? 0 : Date.now() - (Number(D.p) || 30) * 864e5;
+        return (anState().orders || []).filter((o) => !o.hidden && new Date(o.ordered_at || o.created_at).getTime() >= from)
+            .filter((o) => D.st === "all" || pyOf(o).st === D.st)
+            .filter((o) => { if (!q) return true; const p = D.pay[o.order_no]; return [o.order_no, o.customer_name, o.phone, p && p.reference].some((v) => String(v || "").toLowerCase().includes(q)); });
+    }
+    function pyReport() {
+        const D = pyState(), rows = {};
+        const slot = (k) => rows[k] || (rows[k] = { sales: 0, n: 0, paid: 0, refunded: 0, pending: 0, ship: 0, shipN: 0, goods: 0, goodsMiss: 0 });
+        const from = D.p === "all" ? 0 : Date.now() - (Number(D.p) || 30) * 864e5;
+        (anState().orders || []).filter((o) => !o.hidden).forEach((o) => {
+            const t = new Date(o.ordered_at || o.created_at).getTime(); if (t < from) return;
+            const x = slot(pyDay(o.ordered_at || o.created_at, D.gran)), st = pyOf(o).st;
+            if (st !== "cancelled" && st !== "failed") { x.sales += Number(o.total) || 0; x.n++; }
+            if (st === "pending") x.pending += Number(o.total) || 0;
+            const sh = D.ship[o.order_no]; if (sh && sh.carrier_cost !== null && sh.carrier_cost !== undefined) { x.ship += Number(sh.carrier_cost); x.shipN++; }
+            (o.items || []).forEach((it) => { const c = ivCost(it.id); if (c === null) x.goodsMiss++; else x.goods += c * (Number(it.qty) || 0); });
+        });
+        Object.values(D.pay).filter((p) => p.paid_at && p.amount_paid !== null && (p.status === "paid" || p.status === "refunded")).forEach((p) => { if (new Date(p.paid_at).getTime() >= from) slot(pyDay(p.paid_at, D.gran)).paid += Number(p.amount_paid); });
+        D.ref.forEach((r) => { if (new Date(r.created_at).getTime() >= from) slot(pyDay(r.created_at, D.gran)).refunded += Number(r.amount); });
+        return rows;
+    }
+    function pyTotals(rows) {
+        const t = { sales: 0, paid: 0, refunded: 0, pending: 0, ship: 0, shipN: 0, goods: 0, goodsMiss: 0, n: 0 };
+        Object.values(rows).forEach((x) => Object.keys(t).forEach((k) => { t[k] += x[k]; }));
+        return t;
+    }
+    function pyExport(kind) {
+        const D = pyState(), rows = pyReport(), keys = Object.keys(rows).sort().reverse(), stamp = muscatDay();
+        const rep = [["الفترة", "إجمالي المبيعات (طلبات غير ملغاة)", "المحصَّل (مدفوع)", "المسترد", "صافي المستلم", "بانتظار الدفع", "تكلفة الشحن المسجّلة", "تكلفة المنتجات (المعروفة)", "عناصر بدون تكلفة", "رسوم بوابة الدفع"]].concat(keys.map((k) => { const x = rows[k]; return [k, r3(x.sales), r3(x.paid), r3(x.refunded), r3(x.paid - x.refunded), r3(x.pending), x.shipN ? r3(x.ship) : "غير متوفر", r3(x.goods), x.goodsMiss, "غير متوفر (لا توجد بوابة)"]; }));
+        const ledger = [["رقم الطلب", "العميل", "طريقة الدفع", "الحالة", "المبلغ المستحق", "المستلم", "مرجع الدفع", "تاريخ الاستلام", "المسترد", "رقم الفاتورة"]].concat(pyOrders().map((o) => { const { st, p } = pyOf(o), iv = D.inv[o.order_no]; return [o.order_no, o.customer_name || "", o.payment_name || "", PY_ST[st], o.total, p && p.amount_paid !== null ? p.amount_paid : "", (p && p.reference) || "", p && p.paid_at ? muscatTime(p.paid_at) : "", pyRefunded(o.order_no) || "", iv ? iv.invoice_no : ""]; }));
+        const rfd = [["رقم الطلب", "المبلغ", "السبب", "المرجع", "التاريخ", "بواسطة"]].concat(D.ref.map((r) => [r.order_no, r.amount, r.reason, r.reference || "", muscatTime(r.created_at), r.created_by || ""]));
+        if (kind === "xlsx") { XL.download(XL.workbook([{ name: "التقرير", rows: rep, widths: [14, 20, 16, 12, 16, 16, 18, 20, 14, 22] }, { name: "سجل المدفوعات", rows: ledger, widths: [14, 22, 22, 16, 14, 14, 22, 20, 12, 20] }, { name: "الاستردادات", rows: rfd, widths: [14, 12, 30, 20, 20, 24] }]), `roa-payments-${stamp}.xlsx`); logAdmin("تصدير تقرير مدفوعات", "Excel", stamp); toast("نُزّل ملف Excel"); return; }
+        anDownloadBlob(new Blob([csvText(kind === "ref" ? rfd : kind === "rep" ? rep : ledger)], { type: "text/csv;charset=utf-8" }), `roa-payments-${kind}-${stamp}.csv`);
+        logAdmin("تصدير تقرير مدفوعات", `CSV ${kind}`, stamp); toast("نُزّل ملف CSV");
+    }
+    function renderPayments() {
+        const body = $("#ordersBody");
+        if (!body || A.book !== "pay") return;
+        const D = pyState();
+        if (!D.loaded || !anState().orders) {
+            body.innerHTML = D.err ? `<div class="adm-empty">${esc(D.err)} <button class="ab-mini" type="button" data-a="py-reload">إعادة المحاولة</button></div>` : `<div class="adm-empty">جاري تحميل المدفوعات...</div>`;
+            if (!D.loading && !D.err) pyLoad();
+            return;
+        }
+        const sel = (a, cur, opts) => `<select class="ai" data-a="${a}">${opts.map(([k, l]) => `<option value="${k}"${cur === k ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+        const nav = `<div class="chips">${[["list", "السجل"], ["rep", "التقارير"], ["set", "بيانات الفاتورة"]].map(([k, l]) => `<button class="chip${D.sec === k ? " on" : ""}" type="button" data-a="py-sec" data-py-k="${k}">${l}</button>`).join("")}</div>`;
+        const per = sel("py-period", D.p, [["7", "7 أيام"], ["30", "30 يوم"], ["90", "90 يوم"], ["365", "سنة"], ["all", "الكل"]]);
+        const kpi = (l, v) => `<div class="dash-k"><small>${l}</small><b>${v}</b></div>`;
+        let inner = "";
+        if (D.sec === "list") {
+            const list = pyOrders(), all = pyTotals(pyReport());
+            inner = `<div class="dl-filters">${sel("py-status", D.st, [["all", "كل الحالات"]].concat(Object.entries(PY_ST)))}${per}<input class="ai" data-a="py-q" type="search" placeholder="رقم الطلب / مرجع الدفع / الاسم" value="${esc(D.q)}"></div>
+                <div class="dash-kpis">${kpi("المحصَّل", money(all.paid))}${kpi("المسترد", money(all.refunded))}${kpi("بانتظار الدفع", money(all.pending))}</div>
+                <div class="iv-list">${list.slice(0, 200).map((o) => {
+                    const { st, p } = pyOf(o), iv = D.inv[o.order_no], rf = pyRefunded(o.order_no);
+                    return `<div class="iv-row dl-s-${st === "paid" ? "delivered" : st === "failed" || st === "refunded" ? "failed" : "pending"}"><div class="iv-main"><b>${esc(o.order_no)} · ${esc(o.customer_name || "")}</b><span class="iv-badge dl-b-${st === "paid" ? "delivered" : st === "failed" || st === "refunded" ? "failed" : "ready"}">${PY_ST[st]}</span></div>
+                        <div class="iv-sub"><span>${esc(o.payment_name || "")}</span><span>المستحق: ${money(o.total)}</span>${p && p.amount_paid !== null ? `<span>المستلم: ${money(p.amount_paid)}</span>` : ""}${rf ? `<span class="hot">مسترد: ${money(rf)}</span>` : ""}${p && p.reference ? `<span dir="ltr">${esc(p.reference)}</span>` : ""}${iv ? `<span dir="ltr">${esc(iv.invoice_no)}</span>` : ""}</div>
+                        <div class="iv-btns"><button class="ab-mini" type="button" data-a="py-edit" data-py-no="${esc(o.order_no)}">تسجيل/تعديل الدفع</button>${st === "paid" || st === "refunded" ? `<button class="ab-mini" type="button" data-a="py-refund" data-py-no="${esc(o.order_no)}">استرداد</button>` : ""}<button class="ab-mini" type="button" data-a="py-inv" data-py-no="${esc(o.order_no)}">${iv ? "عرض الفاتورة" : "إصدار فاتورة"}</button></div></div>`;
+                }).join("") || `<div class="adm-empty">لا توجد طلبات بهذه الفلاتر.</div>`}</div>`;
+        } else if (D.sec === "rep") {
+            const rows = pyReport(), keys = Object.keys(rows).sort().reverse(), t = pyTotals(rows);
+            inner = `<div class="dl-filters">${sel("py-gran", D.gran, [["day", "يومي"], ["month", "شهري"]])}${per}</div>
+                <div class="dash-kpis">${kpi("إجمالي المبيعات", money(t.sales))}${kpi("المحصَّل", money(t.paid))}${kpi("المسترد", money(t.refunded))}${kpi("صافي المستلم", money(t.paid - t.refunded))}${kpi("بانتظار الدفع", money(t.pending))}</div>
+                <p class="adm-note">إجمالي المبيعات = قيمة الطلبات غير الملغاة (إيراد وليس ربحاً). صافي المستلم = المحصَّل − المسترد، وهو فقط ما سجّلته كمدفوع. رسوم بوابة الدفع: ${NA} (ما فيه بوابة دفع إلكترونية). تكلفة الشحن المسجّلة: ${t.shipN ? money(t.ship) : NA}${t.shipN ? ` (لـ ${t.shipN} طلب)` : ""}. تكلفة المنتجات المعروفة: ${t.goods ? money(t.goods) : NA}${t.goodsMiss ? ` (ما حُسب ${t.goodsMiss} عنصر بدون تكلفة مسجّلة)` : ""}.</p>
+                <ul class="iv-rank">${keys.map((k) => { const x = rows[k]; return `<li><b>${k}</b><span>مبيعات ${money(x.sales)} · محصَّل ${money(x.paid)} · مسترد ${money(x.refunded)}</span><small>صافي المستلم ${money(x.paid - x.refunded)} · بانتظار الدفع ${money(x.pending)}</small></li>`; }).join("") || `<li>${NA}</li>`}</ul>
+                <div class="iv-actions"><button class="ab ab-ghost" type="button" data-a="py-xlsx">⬇ Excel</button><button class="ab ab-ghost" type="button" data-a="py-csv" data-py-k="rep">CSV التقرير</button><button class="ab ab-ghost" type="button" data-a="py-csv" data-py-k="ledger">CSV السجل</button><button class="ab ab-ghost" type="button" data-a="py-csv" data-py-k="ref">CSV الاستردادات</button></div>`;
+        } else {
+            const c = D.icfg || {};
+            const f = (id, l, v, ex = "") => `<label class="af"><span>${l}</span><input class="ai" id="${id}" maxlength="200" value="${esc(v || "")}" ${ex}></label>`;
+            inner = `<p class="adm-note">تظهر هذي البيانات في الفواتير الجديدة فقط (الفاتورة الصادرة تبقى كما صدرت). ما حطيت أي رقم ضريبي أو سجل تجاري: أدخلها من أوراقك الرسمية. إذا تركت نسبة الضريبة فاضية ما تظهر أي ضريبة في الفاتورة.</p><div class="af-stack">
+                ${f("icN", "اسم البائع / المتجر القانوني", c.legal_name)}${f("icA", "العنوان", c.address)}${f("icP", "الهاتف", c.phone, 'dir="ltr"')}${f("icE", "البريد", c.email, 'dir="ltr"')}${f("icC", "رقم السجل التجاري", c.cr_no)}${f("icV", "الرقم الضريبي (إن كنت مسجّلاً)", c.vat_no)}
+                <label class="af"><span>نسبة ضريبة القيمة المضافة % (فعّلها فقط إذا أسعارك المعروضة شاملة الضريبة فعلاً)</span><input class="ai" id="icR" type="number" min="0" max="100" step="0.01" value="${c.vat_rate === null || c.vat_rate === undefined ? "" : c.vat_rate}"></label>
+                ${f("icX", "بادئة رقم الفاتورة", c.prefix || "INV", 'dir="ltr"')}${f("icF", "ملاحظة أسفل الفاتورة", c.footer)}
+                <button class="ab ab-primary ab-block" type="button" data-a="py-cfg-save">حفظ</button></div>`;
+        }
+        const keepQ = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.a === "py-q";
+        body.innerHTML = `<div class="iv dl">${nav}${inner}</div>`;
+        if (keepQ) { const el = body.querySelector('[data-a="py-q"]'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+    }
+    function openPyEdit(no) {
+        const o = (anState().orders || []).find((x) => x.order_no === no); if (!o) return;
+        const { st, p } = pyOf(o);
+        openOrderSheet(`${offerSheetHead("💳 " + esc(no))}<div class="af-stack">
+            <p class="adm-note">المستحق: <b>${money(o.total)}</b> · ${esc(o.payment_name || "")}. سجّل «مدفوع» فقط بعد ما تتأكد من وصول المبلغ (إيصال التحويل أو استلام النقد). ما فيه تحقق تلقائي.</p>
+            <label class="af"><span>الحالة</span><select class="ai" id="pyStatus">${["pending", "paid", "failed", "cancelled"].map((k) => `<option value="${k}"${st === k ? " selected" : ""}>${PY_ST[k]}</option>`).join("")}</select></label>
+            <label class="af"><span>المبلغ المستلم (عند «مدفوع»)</span><input class="ai" id="pyAmt" type="number" min="0" step="0.001" inputmode="decimal" value="${p && p.amount_paid !== null && p.amount_paid !== undefined ? p.amount_paid : o.total}"></label>
+            <label class="af"><span>رقم مرجع التحويل / الإيصال (اختياري)</span><input class="ai" id="pyRef" maxlength="80" dir="ltr" value="${esc((p && p.reference) || "")}"></label>
+            <label class="af"><span>ملاحظة داخلية</span><input class="ai" id="pyNote" maxlength="200" value="${esc((p && p.note) || "")}"></label>
+            <button class="ab ab-primary ab-block" type="button" data-a="py-save" data-py-no="${esc(no)}">حفظ</button></div>`);
+    }
+    function openPyRefund(no) {
+        const { p } = pyOf((anState().orders || []).find((x) => x.order_no === no) || {});
+        const left = p && p.amount_paid !== null ? r3(Number(p.amount_paid) - pyRefunded(no)) : 0;
+        openOrderSheet(`${offerSheetHead("↩️ استرداد " + esc(no))}<div class="af-stack">
+            <p class="adm-note">المتبقي القابل للاسترداد: <b>${money(left)}</b>. هذا يسجّل الاسترداد فقط، التحويل الفعلي للعميل تسويه أنت.</p>
+            <label class="af"><span>مبلغ الاسترداد</span><input class="ai" id="rfAmt" type="number" min="0" step="0.001" inputmode="decimal" value="${left}"></label>
+            <label class="af"><span>السبب (مطلوب)</span><input class="ai" id="rfWhy" maxlength="200"></label>
+            <label class="af"><span>مرجع التحويل (اختياري)</span><input class="ai" id="rfRef" maxlength="80" dir="ltr"></label>
+            <button class="ab ab-primary ab-block" type="button" data-a="py-refund-save" data-py-no="${esc(no)}">تسجيل الاسترداد</button></div>`);
+    }
+    async function pyClick(d) {
+        const D = pyState();
+        switch (d.a) {
+            case "py-reload": D.err = ""; D.loaded = false; renderPayments(); return true;
+            case "py-sec": D.sec = d.pyK; renderPayments(); return true;
+            case "py-xlsx": pyExport("xlsx"); return true;
+            case "py-csv": pyExport(d.pyK); return true;
+            case "py-edit": openPyEdit(d.pyNo); return true;
+            case "py-refund": openPyRefund(d.pyNo); return true;
+            case "py-save": {
+                const st = $("#pyStatus").value, amt = $("#pyAmt").value.trim();
+                if (st === "paid" && !(Number(amt) > 0)) { toast("اكتب المبلغ المستلم"); return true; }
+                if ((st === "paid" || st === "cancelled") && !(await askConfirm(st === "paid" ? `تأكيد أنك استلمت ${money(Number(amt))} للطلب ${d.pyNo}؟` : `تأكيد إلغاء دفع الطلب ${d.pyNo}؟`, "تأكيد"))) return true;
+                const { error } = await sb.rpc("payment_update", { p_order_no: d.pyNo, p_status: st, p_amount: st === "paid" ? Number(amt) : null, p_reference: $("#pyRef").value.trim() || null, p_paid_at: null, p_note: $("#pyNote").value.trim() || null });
+                if (error) { toast(pyErr(error)); return true; }
+                logAdmin("تسجيل دفع", d.pyNo, PY_ST[st]); closeOrderSheet(); toast("انحفظ ✓");
+                D.loaded = false; await pyLoad(); return true;
+            }
+            case "py-refund-save": {
+                const amt = Number($("#rfAmt").value), why = $("#rfWhy").value.trim();
+                if (!(amt > 0)) { toast("اكتب مبلغ الاسترداد"); return true; }
+                if (why.length < 3) { toast("اكتب سبب الاسترداد"); return true; }
+                if (!(await askConfirm(`تأكيد تسجيل استرداد ${money(amt)} للطلب ${d.pyNo}؟`, "تأكيد"))) return true;
+                const { error } = await sb.rpc("refund_record", { p_order_no: d.pyNo, p_amount: amt, p_reason: why, p_reference: $("#rfRef").value.trim() || null });
+                if (error) { toast(pyErr(error)); return true; }
+                logAdmin("تسجيل استرداد", d.pyNo, money(amt)); closeOrderSheet(); toast("انحفظ ✓");
+                D.loaded = false; await pyLoad(); return true;
+            }
+            case "py-inv": {
+                const o = (anState().orders || []).find((x) => x.order_no === d.pyNo); if (!o) return true;
+                const { data, error } = await sb.rpc("invoice_issue", { p_order_no: d.pyNo });
+                if (error || !data) { toast(pyErr(error)); return true; }
+                if (!D.inv[d.pyNo]) { logAdmin("إصدار فاتورة", d.pyNo, data.invoice_no); D.inv[d.pyNo] = data; renderPayments(); }
+                const w = customerWa(o, `مرحباً ${o.customer_name || ""}، فاتورة طلبك رقم ${o.order_no}: رقم الفاتورة ${data.invoice_no}، الإجمالي ${money(o.total)}. تقدر تعرضها وتحفظها PDF من صفحة تتبع الطلب بإدخال رقم الطلب وجوالك.`);
+                document.body.insertAdjacentHTML("beforeend", ATHR.invoiceHtml(data, ATHR.storeName(cfg())).replace('<div class="inv-btns">', `<div class="inv-btns">${w ? `<button type="button" style="background:#25d366;color:#fff" onclick="window.open(${esc(JSON.stringify(w))},'_blank','noopener')">إرسال للعميل عبر واتساب</button>` : ""}`));
+                return true;
+            }
+            case "py-cfg-save": {
+                const v = (id) => ($("#" + id).value || "").trim() || null, r = $("#icR").value.trim();
+                if (r !== "" && !(Number(r) >= 0 && Number(r) <= 100)) { toast("نسبة الضريبة بين 0 و100"); return true; }
+                const row = { id: 1, legal_name: v("icN"), address: v("icA"), phone: v("icP"), email: v("icE"), cr_no: v("icC"), vat_no: v("icV"), vat_rate: r === "" ? null : Number(r), prefix: v("icX") || "INV", footer: v("icF"), updated_at: new Date().toISOString() };
+                const { error } = await sb.from("invoice_cfg").upsert(row);
+                if (error) { toast("تعذّر الحفظ"); return true; }
+                D.icfg = row; logAdmin("تعديل بيانات الفاتورة", "invoice_cfg", ""); toast("انحفظ ✓"); return true;
+            }
+        }
+        return false;
+    }
+    document.addEventListener("input", (e) => { const t = e.target; if (t && t.dataset && t.dataset.a === "py-q") { pyState().q = t.value; renderPayments(); } });
+    document.addEventListener("change", (e) => {
+        const t = e.target, a = t && t.dataset && t.dataset.a;
+        if (!/^py-(status|period|gran)$/.test(a || "")) return;
+        const D = pyState(); if (a === "py-status") D.st = t.value; else if (a === "py-period") D.p = t.value; else D.gran = t.value;
+        renderPayments();
+    });
 
     // =====================================================
     //  📦 المخزون والمشتريات

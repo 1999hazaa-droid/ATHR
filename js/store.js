@@ -2839,6 +2839,7 @@
                         <div class="row total"><span>${esc(t("الإجمالي"))}</span><span>${money(order.total)}</span></div>
                         ${code === "OM" ? "" : `<div class="row muted"><span>${esc(t("بعملتك تقريبًا"))}</span><span>≈ ${ATHR.moneyIn(order.total, cfg, code)}</span></div>`}
                         <div class="row"><span class="muted">${esc(t("الدفع"))}</span><span>${esc(payment ? L(payment, "name") : order.payment_name)}</span></div>
+                        <div class="row"><span class="muted">${esc(t("حالة الدفع"))}</span><span>${esc(t(ATHR.payStatusText(order.payment_type, "pending")))}</span></div>
                         ${order.office || order.address ? `<div class="row"><span class="muted">${esc(order.office ? t("المكتب") : t("العنوان"))}</span><span>${esc(order.office || order.address)}</span></div>`
                             : order.wilaya || order.governorate ? `<div class="row"><span class="muted">${esc(code === "OM" ? t("الولاية") : t("المدينة"))}</span><span>${esc(order.wilaya || order.governorate)}</span></div>` : ""}
                         ${order.gift && (order.gift_name || order.gift_phone) ? `<div class="row"><span class="muted">${esc(t("المُهدى إليه"))}</span><span>${order.gift_name ? `${esc(order.gift_name)} · ` : ""}<span dir="ltr">${esc(ATHR.phoneText(order.gift_phone, code))}</span></span></div>` : ""}
@@ -3017,7 +3018,9 @@
                         <div class="rows">${(o.items || []).map((it) => `<div class="row"><span>${esc(it.name)} × ${Number(it.qty) || 1}</span></div>`).join("")}
                             <div class="row"><span>${esc(t("الإجمالي"))}</span><b>${money(o.total)}</b></div>
                             ${o.delivery_name ? `<div class="row"><span>${esc(t("التوصيل"))}</span><span>${esc(o.delivery_name)}</span></div>` : ""}
-                            ${o.payment_name ? `<div class="row"><span>${esc(t("الدفع"))}</span><span>${esc(o.payment_name)}</span></div>` : ""}</div>
+                            ${o.payment_name ? `<div class="row"><span>${esc(t("الدفع"))}</span><span>${esc(o.payment_name)}</span></div>` : ""}
+                            ${o.payment_status ? `<div class="row"><span>${esc(t("حالة الدفع"))}</span><b>${esc(t(ATHR.payStatusText(o.payment_type, o.payment_status)))}</b></div>` : ""}
+                            ${o.has_invoice ? `<button class="btn btn-ghost" type="button" id="trkInv" data-no="${esc(o.order_no)}">${esc(t("عرض الفاتورة"))}</button>` : ""}</div>
                         ${(o.tickets || []).length ? `<h2>${esc(t("طلبات الدعم لهذا الطلب"))}</h2>${o.tickets.map(ticketCard).join("")}` : ""}
                         <div class="trk-actions">
                             <a class="btn btn-primary" href="${ATHR.url.page("support", `o=${encodeURIComponent(o.order_no)}&t=issue`)}">${esc(t("أبلغ عن مشكلة"))}</a>
@@ -3025,6 +3028,16 @@
                             ${o.status === "delivered" ? `<a class="btn btn-ghost" href="${ATHR.url.page("review", `o=${encodeURIComponent(o.order_no)}`)}">${esc(t("قيّم تجربتك"))}</a>` : ""}
                             ${supportWaLink(`مرحباً، استفسار عن طلب رقم ${o.order_no}`) ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(supportWaLink(`مرحباً، استفسار عن طلب رقم ${o.order_no}`))}">${V.waIcon()}${esc(t("واتساب"))}</a>` : ""}
                         </div></div>`;
+                    const ib = $("#trkInv");
+                    if (ib) ib.addEventListener("click", async () => {
+                        ib.disabled = true;
+                        try {
+                            const iv = await rest("rpc/invoice_get", { method: "POST", body: { p_no: no, p_phone: phone } });
+                            if (iv) document.body.insertAdjacentHTML("beforeend", ATHR.invoiceHtml(iv, ATHR.storeName(C())));
+                            else err.textContent = t("تعذّر عرض الفاتورة الآن.");
+                        } catch { err.textContent = t("تعذّر عرض الفاتورة الآن."); }
+                        ib.disabled = false;
+                    });
                 }
             }
         } catch (error) {

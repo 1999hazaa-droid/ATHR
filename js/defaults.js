@@ -1421,3 +1421,31 @@ ATHR.parseDays = function (text) {
     if (!nums.length) return null;
     return { min: Math.min(...nums), max: Math.max(...nums) };
 };
+
+// ---- الفاتورة الإلكترونية (تُعرض للإدارة وللعميل من نفس القالب، وتُبنى من لقطة محفوظة لا تتغير) ----
+ATHR.payStatusText = (type, status) => ({ paid: "مدفوع", refunded: "مسترد", failed: "فشل الدفع", cancelled: "ملغي" }[status]
+    || (type === "cod" ? "بانتظار الدفع عند الاستلام" : type === "bank" ? "بانتظار تأكيد التحويل" : "بانتظار الدفع"));
+ATHR.invoiceHtml = (inv, storeName) => {
+    const s = (inv && inv.snapshot) || {}, sel = s.seller || {};
+    const e = (v) => String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const m = (v) => `${(Number(v) || 0).toFixed(3)} ر.ع`;
+    const day = (iso) => { try { return new Intl.DateTimeFormat("ar-OM-u-nu-latn", { timeZone: "Asia/Muscat", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso)); } catch { return String(iso || "").slice(0, 10); } };
+    const rate = Number(sel.vat_rate);
+    const taxPart = rate > 0 && Number(s.total) > 0 ? Math.round((Number(s.total) * rate / (100 + rate)) * 1000) / 1000 : null;
+    const line = (l, v, cls = "") => `<div class="inv-r ${cls}"><span>${l}</span><b>${v}</b></div>`;
+    return `<div class="inv-ov" id="invOv" dir="rtl"><style>
+.inv-ov{position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.55);overflow:auto;padding:12px;font-family:inherit}
+.inv-paper{background:#fff;color:#222;max-width:720px;margin:0 auto;border-radius:12px;padding:22px 18px;line-height:1.7}
+.inv-paper h1{margin:0 0 4px;font-size:22px}.inv-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:2px solid #222;padding-bottom:10px;margin-bottom:12px}
+.inv-paper table{width:100%;border-collapse:collapse;font-size:14px}.inv-paper th,.inv-paper td{padding:6px 4px;border-bottom:1px solid #ddd;text-align:start}.inv-paper td.n,.inv-paper th.n{text-align:end;white-space:nowrap}
+.inv-r{display:flex;justify-content:space-between;padding:3px 0}.inv-r.t{font-size:17px;border-top:2px solid #222;margin-top:6px;padding-top:6px}.inv-sm{font-size:12px;color:#555}
+.inv-btns{display:flex;gap:8px;justify-content:center;margin:12px 0;flex-wrap:wrap}.inv-btns button{padding:10px 18px;border-radius:10px;border:0;font:inherit;cursor:pointer}
+@media print{body>*:not(.inv-ov){display:none!important}.inv-ov{position:static;background:#fff;padding:0;overflow:visible}.inv-btns{display:none!important}.inv-paper{max-width:none;border-radius:0;padding:0}}
+</style><div class="inv-paper"><div class="inv-top"><div><h1>فاتورة${rate > 0 ? " ضريبية" : ""}</h1><div>${e(sel.name || storeName || "")}</div>${sel.address ? `<div class="inv-sm">${e(sel.address)}</div>` : ""}${sel.phone ? `<div class="inv-sm" dir="ltr">${e(sel.phone)}</div>` : ""}${sel.email ? `<div class="inv-sm" dir="ltr">${e(sel.email)}</div>` : ""}${sel.cr_no ? `<div class="inv-sm">السجل التجاري: ${e(sel.cr_no)}</div>` : ""}${sel.vat_no ? `<div class="inv-sm">الرقم الضريبي: ${e(sel.vat_no)}</div>` : ""}</div>
+<div><div>رقم الفاتورة: <b dir="ltr">${e(inv.invoice_no)}</b></div><div>تاريخ الفاتورة: ${e(day(inv.issued_at))}</div><div>رقم الطلب: <b dir="ltr">${e(s.order_no)}</b></div><div>تاريخ الطلب: ${e(day(s.order_date))}</div></div></div>
+<div style="margin-bottom:10px"><b>العميل:</b> ${e(s.customer || "")}${s.wilaya || s.governorate ? ` · ${e(s.wilaya || s.governorate)}` : ""}</div>
+<table><thead><tr><th>الصنف</th><th class="n">الكمية</th><th class="n">السعر</th><th class="n">المجموع</th></tr></thead><tbody>${(s.items || []).map((i) => `<tr><td>${e(i.label || i.name)}</td><td class="n">${e(i.qty)}</td><td class="n">${m(i.price)}</td><td class="n">${m(i.total)}</td></tr>`).join("")}</tbody></table>
+<div style="margin-top:10px">${line("المجموع الفرعي", m(s.subtotal))}${Number(s.discount) > 0 ? line("الخصم", "-" + m(s.discount)) : ""}${Number(s.coupon_discount) > 0 ? line("كود الخصم" + (s.coupon ? ` (${e(s.coupon)})` : ""), "-" + m(s.coupon_discount)) : ""}${line("رسوم التوصيل" + (s.delivery_name ? ` (${e(s.delivery_name)})` : ""), Number(s.delivery_price) > 0 ? m(s.delivery_price) : "مجاني")}${line("الإجمالي", m(s.total), "t")}${taxPart !== null ? `<div class="inv-sm">الإجمالي شامل ضريبة القيمة المضافة ${e(rate)}% (قيمة الضريبة ${m(taxPart)})</div>` : ""}</div>
+<div class="inv-sm" style="margin-top:8px">طريقة الدفع: ${e(s.payment_name || "")}</div>${sel.footer ? `<div class="inv-sm" style="margin-top:8px">${e(sel.footer)}</div>` : ""}</div>
+<div class="inv-btns"><button type="button" style="background:#222;color:#fff" onclick="window.print()">طباعة / حفظ PDF</button><button type="button" onclick="document.getElementById('invOv').remove()">إغلاق</button></div></div>`;
+};
