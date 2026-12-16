@@ -3314,3 +3314,27 @@ html.lb-open { overflow: hidden; }
     .section { padding: 10px 0; }
 }
 @media (max-width: 759px) { .card-img { overflow: hidden; } .card-img img { position: absolute; inset: 0; width: 100%; height: 100%; } }
+
+/* =====================================================
+   الإعلانات: إعلان واحد أفقي بنسبة ~2.6:1 وعرض ~92% (بلا قص)
+===================================================== */
+.ad-media, .ad-text { aspect-ratio: 2.6 / 1; border-radius: 16px; }
+.ad-media { display: grid; place-items: center; background: var(--img-bg); }
+.ad-media img, .ad-media video { width: 100%; height: 100%; max-height: none; object-fit: contain; }
+.ad-text { align-content: center; }
+@media (max-width: 759px) {
+    .ad { margin: 8px auto 4px; }
+    .ad:not(.ad-multi) .ad-media, .ad:not(.ad-multi) .ad-text { width: 92%; margin-inline: auto; }
+    .ad-multi .ad-track { gap: 8vw; padding-inline: 4vw; scroll-padding-inline: 4vw; margin-inline: calc(-1 * var(--gutter)); border-radius: 0; }
+    .ad-slide { flex: 0 0 92vw; }
+    .ad-text { padding: 10px 16px; gap: 3px; }
+    .ad-text h2 { font-size: clamp(16px, 4.6vw, 21px); }
+    .ad-text p { font-size: 12.5px; line-height: 1.4; }
+    .ad-text .btn { min-height: 34px; font-size: 13px; }
+}
+@media (min-width: 760px) {
+    .ad-multi .ad-track { gap: 24px; border-radius: 0; }
+    .ad-slide { flex: 0 0 100%; }
+    .ad-slide > .ad-media, .ad-slide > .ad-text, .ad:not(.ad-multi) .ad-media, .ad:not(.ad-multi) .ad-text { width: min(100%, 900px); margin-inline: auto; }
+    .ad-media img, .ad-media video { max-height: none; }
+}
