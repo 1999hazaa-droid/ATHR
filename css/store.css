@@ -2832,7 +2832,8 @@ html.tpl-roa .section-head h1, html.tpl-roa .section-head h2 { font-size: 23px; 
 html.tpl-roa .section-head .more { color: var(--accent); font-weight: 600; }
 html.tpl-roa .section-head::after { content: var(--it-label, none); font-family: var(--font-latin); font-size: 12px; font-weight: 600; letter-spacing: .34em; color: var(--accent); direction: ltr; white-space: nowrap; }
 html.tpl-roa .section-head:has(.more, select, .select)::after { display: none; }
-html.tpl-roa #best { --it-label: "I PIÙ AMATI"; }
+html.tpl-roa #best { --it-label: "PIÙ VENDUTI"; }
+html.tpl-roa #gifts { --it-label: "REGALI"; }
 html.tpl-roa #sets { --it-label: "IN SET"; }
 html.tpl-roa #new { --it-label: "NUOVO"; }
 html.tpl-roa #related { --it-label: "TI PIACERÀ"; }
@@ -2961,3 +2962,17 @@ a, button, .tile, .card { touch-action: manipulation; -webkit-tap-highlight-colo
 /* رمز الريال العماني (صورة) */
 img.omr { display: inline-block; width: auto; height: .8em; vertical-align: -.02em; margin-inline: .12em .02em; object-fit: contain; pointer-events: none; user-select: none; }
 img.omr.omr-w { filter: brightness(0) invert(1); }
+
+/* =====================================================
+   الرئيسية: قسم الهدايا (لوحة الإهداء + مزايا البطاقة + باقات الهدايا)
+===================================================== */
+.gift-hub { margin-top: 6px; }
+.gift-hub .gift-promo { margin-top: 14px; }
+.gp-feats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.gp-feats i { font-style: normal; font-size: 12px; font-weight: 700; line-height: 1; padding: 6px 9px; border-radius: var(--r-pill); background: rgba(255, 255, 255, .18); white-space: nowrap; }
+.gift-bundles { margin-top: 18px; }
+.gift-bundles .rail { grid-auto-columns: minmax(160px, 46%); }
+@media (min-width: 760px) { .gift-bundles .rail { grid-auto-columns: minmax(200px, 23%); } }
+.gift-hub + .section { margin-top: 6px; }
+html.tpl-minimal .gp-feats i { background: var(--img-bg); }
+html.tpl-luxe .gp-feats i { background: rgba(233, 211, 163, .16); }

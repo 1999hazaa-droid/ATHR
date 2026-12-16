@@ -72,6 +72,15 @@
                 if (n || f || last) proofById.set(p.id, { n, f, ago: last ? Math.max(0, serverNow - last) : null });
             });
         }
+        // المبيعات الفعلية (من الطلبات عبر top_sellers): وحدات كل تصميم بكل ألوانه
+        const sold = new Map();
+        (Array.isArray(o.top) ? o.top : []).forEach((r) => {
+            const pr = byId.get(r && r.product_id);
+            if (!pr) return;
+            const g = groups.get(pr.id);
+            const key = g ? g[0].id : pr.id;
+            sold.set(key, (sold.get(key) || 0) + (Number(r.units) || 0));
+        });
         return {
             cfg,
             products,
@@ -79,6 +88,7 @@
             reviews,
             proof,
             proofById,
+            sold,
             country: o.country || ATHR.BASE_COUNTRY,
             cartQty: o.cartQty || (() => 0),
             isFav: o.isFav || (() => false),
@@ -363,6 +373,7 @@
         let badge = "";
         if (out) badge = `<span class="badge out">${esc(ct(v, "texts.sold_out"))}</span>`;
         else if (sale) badge = `<span class="badge sale">${esc(t("خصم {pct}%", { pct }))}</span>`;
+        else if (V.isTopSeller(v, p)) badge = `<span class="badge hot">${esc(ATHR.isEn() ? "Best seller" : t("الأكثر مبيعاً"))}</span>`;
         else if (p.is_best_seller) badge = `<span class="badge hot">${esc(ATHR.isEn() ? "Best seller" : ct(v, "sales.best_title") || t("الأكثر طلباً"))}</span>`;
         const src = V.img(p);
         return `<article class="card${out ? " soldout" : ""}" data-card="${esc(p.id)}">
@@ -775,18 +786,62 @@
         return `<p class="cur-note">${esc(t("{flag} الأسعار ب{currency} تقريبية، ويُحسب الطلب بالريال العماني.", { flag: c.flag, currency: L(c, "currency_def") }))} <button class="link-btn" type="button" data-open-currency>${esc(t("تغيير"))}</button></p>`;
     };
 
-    V.bestSellers = function (v) {
-        const flagged = V.listings(v, v.products.filter((p) => p.is_best_seller && p.is_available !== false));
-        return flagged.length >= 2 ? flagged.slice(0, 12) : [];
+    // باقات الهدايا: منتجات قسم «باقات الهدايا»
+    V.isGiftCat = (c) => Boolean(c) && (c.slug === "gift-bundles" || /باقات\s*الهدايا|gift\s*bundles/i.test(`${c.name || ""} ${c.name_en || ""}`));
+    V.giftCategory = (v) => v.categories.find(V.isGiftCat) || null;
+    V.giftBundles = function (v) {
+        const cat = V.giftCategory(v);
+        if (!cat) return [];
+        return V.listings(v, v.products.filter((p) => p.category_id === cat.id && p.is_available !== false));
     };
 
-    V.newArrivals = function (v) {
-        let list = V.listings(v, v.products.filter((p) => p.is_new_arrival && p.is_available !== false));
-        if (list.length < 2) {
-            list = V.listings(v, v.products.filter((p) => p.is_available !== false)
-                .slice().sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))));
+    // الأكثر مبيعاً: ترتيب حقيقي من الطلبات (3 تصاميم على الأقل لها مبيعات)، وإلا المنتجات التي علّمها المالك «الأكثر طلباً»
+    V.bestInfo = function (v) {
+        if (v._best) return v._best;
+        const gift = V.giftCategory(v);
+        const ok = (p) => p.is_available !== false && !(gift && p.category_id === gift.id);
+        const list = V.listings(v, v.products.filter(ok));
+        const unitsOf = (p) => v.sold.get((v.groups.get(p.id) || [p])[0].id) || 0;
+        const real = list.map((p, i) => ({ p, i, u: unitsOf(p) })).filter((x) => x.u > 0)
+            .sort((a, b) => b.u - a.u || a.i - b.i);
+        let out;
+        if (real.length >= 3) out = { real: true, list: real.slice(0, 10).map((x) => x.p) };
+        else {
+            const flagged = V.listings(v, v.products.filter((p) => p.is_best_seller && ok(p)));
+            out = { real: false, list: flagged.length >= 2 ? flagged.slice(0, 12) : [] };
         }
-        return list.slice(0, 10);
+        v._best = out;
+        return out;
+    };
+    V.bestSellers = (v) => V.bestInfo(v).list;
+    V.bestTitle = (v) => (V.bestInfo(v).real ? t("الأكثر مبيعاً") : ct(v, "sales.best_title") || t("الأكثر طلباً"));
+    V.isTopSeller = (v, p) => {
+        const b = V.bestInfo(v);
+        return b.real && b.list.slice(0, 3).some((x) => x.id === p.id || (v.groups.get(p.id) || []).includes(x));
+    };
+
+    // وصل حديثاً: المضاف خلال آخر 60 يوماً فقط (بتاريخ الإضافة الفعلي)
+    V.NEW_DAYS = 60;
+    V.newArrivals = function (v, exclude) {
+        const gift = V.giftCategory(v);
+        const since = Date.now() - V.NEW_DAYS * 864e5;
+        const recent = v.products.filter((p) => p.is_available !== false && !(gift && p.category_id === gift.id)
+            && (!exclude || !exclude.has(p.id)) && Number(new Date(p.created_at)) >= since)
+            .slice().sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+        return V.listings(v, recent).slice(0, 10);
+    };
+
+    // تخطيط الرئيسية: كل منتج يظهر في قسم واحد فقط (هدايا ← مبيعات ← جديد ← بقية المنتجات)
+    V.homeLayout = function (v) {
+        const used = new Set();
+        const mark = (list) => list.forEach((p) => (v.groups.get(p.id) || [p]).forEach((x) => used.add(x.id)));
+        const gifts = V.giftBundles(v);
+        mark(gifts);
+        const best = V.bestSellers(v).filter((p) => !used.has(p.id));
+        mark(best);
+        const fresh = V.newArrivals(v, used);
+        mark(fresh);
+        return { gifts, best, fresh, used };
     };
 
     V.storeReviews = function (v) {
@@ -827,15 +882,36 @@
         return href ? `<a class="gift-cta" href="${href}" ${attrs}>${inner}</a>` : `<button class="gift-cta" type="button" ${attrs}>${inner}</button>`;
     };
 
-    V.giftBanner = function (v) {
+    // قسم الهدايا في الرئيسية: لوحة الإهداء + مزايا البطاقة الرقمية + باقات الهدايا
+    V.giftBanner = function (v, bundles = []) {
         const s = v.cfg.sales;
         if (!s.gift_enabled || s.gift_banner === false) return "";
-        return `<section class="wrap gift-promo" aria-label="${esc(t("أرسل هدية"))}">
-            <a class="gp" href="${ATHR.url.page("checkout", "gift=1")}" data-gift-start>
-                <span class="gp-art" aria-hidden="true">${V.icon.gift}</span>
-                <span class="gp-text"><b>${esc(ct(v, "gift.banner_title") || t("أرسلها هدية لمن تحب"))}</b><small>${esc(ct(v, "gift.banner_text") || (s.gift_card !== false ? t("نوصلها لمن تحب مع بطاقة إهداء رقمية فيها رسالتك، وبدون ذكر السعر.") : t("نوصلها لمن تحب مع رسالتك، وبدون ذكر السعر.")))}</small></span>
-                <span class="gp-go">${esc(ct(v, "gift.banner_button") || t("ابدأ"))}${V.icon.side}</span>
-            </a>
+        const card = s.gift_card !== false;
+        const feats = [
+            card ? [V.icon.gift, t("بطاقة إهداء رقمية برسالتك")] : null,
+            [V.icon.gift, t("بدون ذكر السعر")],
+            [V.icon.gift, t("نوصلها لمن تحب")]
+        ].filter(Boolean);
+        const cat = V.giftCategory(v);
+        const rail = bundles.length
+            ? `<div class="wrap gift-bundles">
+                <div class="section-head">
+                    <h2 id="gifts-t">${esc(t("باقات الهدايا الجاهزة"))}</h2>
+                    ${cat ? `<a class="more" href="${ATHR.url.category(cat)}">${esc(t("عرض الكل"))}</a>` : ""}
+                </div>
+                <div class="rail">${bundles.map((p) => V.card(v, p)).join("")}</div>
+            </div>`
+            : "";
+        return `<section class="gift-hub" id="gifts" aria-label="${esc(t("أرسل هدية"))}">
+            <div class="wrap gift-promo">
+                <a class="gp" href="${ATHR.url.page("checkout", "gift=1")}" data-gift-start>
+                    <span class="gp-art" aria-hidden="true">${V.icon.gift}</span>
+                    <span class="gp-text"><b>${esc(ct(v, "gift.banner_title") || t("أرسلها هدية لمن تحب"))}</b><small>${esc(ct(v, "gift.banner_text") || (card ? t("نوصلها لمن تحب مع بطاقة إهداء رقمية فيها رسالتك، وبدون ذكر السعر.") : t("نوصلها لمن تحب مع رسالتك، وبدون ذكر السعر.")))}</small>
+                        <span class="gp-feats">${feats.map(([ico, label]) => `<i>${esc(label)}</i>`).join("")}</span></span>
+                    <span class="gp-go">${esc(ct(v, "gift.banner_button") || t("ابدأ"))}${V.icon.side}</span>
+                </a>
+            </div>
+            ${rail}
         </section>`;
     };
 
@@ -925,7 +1001,9 @@
     V.catalogHome = function (v, { sort = "default", cat = "", shown = 0 } = {}) {
         const cats = v.categories.filter((c) => v.counts.get(c.id));
         const current = cat && cats.find((c) => c.id === cat) ? cat : "";
-        const all = V.sortList(V.listings(v, v.products.filter((p) => !current || p.category_id === current)), sort);
+        // بدون تصفية: نعرض بقية المنتجات فقط (ما ظهر في الهدايا والأكثر مبيعاً ووصل حديثاً لا يتكرر)
+        const used = current ? null : V.homeLayout(v).used;
+        const all = V.sortList(V.listings(v, v.products.filter((p) => (current ? p.category_id === current : !used.has(p.id)))), sort);
         const total = V.listings(v, v.products).length;
         const chips = v.cfg.theme.home_filter !== false && cats.length > 1
             ? `<div class="cat-chips" role="group" aria-label="${esc(t("تصفية حسب القسم"))}">
@@ -935,7 +1013,7 @@
             : "";
         const curCat = current ? v.catById.get(current) : null;
         return `<div class="section-head">
-                <h2 id="catalog-t">${esc(curCat ? V.cname(curCat) : t("كل المنتجات"))} <small class="muted">(${all.length})</small></h2>
+                <h2 id="catalog-t">${esc(curCat ? V.cname(curCat) : t("المزيد من منتجاتنا"))} <small class="muted">(${all.length})</small></h2>
                 ${V.sortSelect(v, sort)}
             </div>
             ${chips}
@@ -944,21 +1022,20 @@
     };
 
     V.home = function (v, { sort = "default", cat = "", shown = 0 } = {}) {
-        const best = V.bestSellers(v);
+        const lay = V.homeLayout(v);
         const sets = V.setCards(v);
-        const fresh = V.newArrivals(v);
         const about = ct(v, "texts.about");
         const intro = about ? `<p class="intro">${esc(fill(v, about))}</p>` : "";
         return `${V.ad(v)}
             ${V.hero(v)}
             ${V.tiles(v)}
-            ${V.giftBanner(v)}
-            ${best.length ? V.rail(v, { id: "best", title: ct(v, "sales.best_title") || t("الأكثر طلباً"), items: best }) : ""}
+            ${V.giftBanner(v, lay.gifts)}
+            ${lay.best.length ? V.rail(v, { id: "best", title: V.bestTitle(v), items: lay.best }) : ""}
             ${sets ? V.rail(v, { id: "sets", title: ct(v, "sales.sets_title") || t("أطقم بسعر أقل"), cards: sets }) : ""}
+            ${lay.fresh.length ? V.rail(v, { id: "new", title: ct(v, "sales.new_title") || t("وصل حديثاً"), items: lay.fresh }) : ""}
             <section class="catalog section" id="catalog" aria-labelledby="catalog-t">
                 <div class="wrap" id="catalogInner">${V.catalogHome(v, { sort, cat, shown })}</div>
             </section>
-            ${fresh.length && !best.length ? V.rail(v, { id: "new", title: ct(v, "sales.new_title") || t("وصل حديثاً"), items: fresh }) : ""}
             ${V.storeReviews(v)}
             <section class="wrap seo-intro">${intro}</section>`;
     };

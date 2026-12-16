@@ -62,6 +62,7 @@
         products: [],
         reviews: [],
         proof: null,
+        top: [],
         loaded: false,
         preview: false,
         isAdmin: false,
@@ -127,6 +128,7 @@
                 categories: S.categories,
                 reviews: S.reviews,
                 proof: S.proof,
+                top: S.top,
                 country: S.country,
                 cartQty,
                 isFav: (id) => favSet().has(id)
@@ -404,6 +406,25 @@
         };
     }
 
+    // ترتيب المبيعات الفعلي (معرّفات ووحدات فقط) لقسم «الأكثر مبيعاً»؛ يُحفظ بالجهاز لتظهر النتيجة من أول فتح
+    const TOP_KEY = "athr_top";
+    async function loadTop() {
+        try {
+            const cached = storage.get(TOP_KEY, null);
+            if (cached && Array.isArray(cached.rows)) S.top = cached.rows;
+        } catch { /* ignore */ }
+        try {
+            const rows = await rest("rpc/top_sellers", { method: "POST", body: { lim: 40 }, timeout: 8000 });
+            if (!Array.isArray(rows)) return;
+            const clean = rows.map((r) => ({ product_id: r.product_id, units: Number(r.units) || 0 }));
+            storage.set(TOP_KEY, { rows: clean, at: Date.now() });
+            if (JSON.stringify(clean) === JSON.stringify(S.top)) return;
+            S.top = clean;
+            S.ctx = null;
+            if (S.loaded && !S.preview && S.route && S.route.name === "home") render({ scroll: "keep" });
+        } catch { /* المتجر يعمل بدونه */ }
+    }
+
     // عند مغادرة الصفحة يلغي المتصفح الطلبات الجارية؛ هذا ليس خطأ
     let leavingPage = false;
     window.addEventListener("beforeunload", () => { leavingPage = true; });
@@ -432,7 +453,7 @@
         } catch (error) {
             if (leavingPage) return;
             console.error("Store load error:", error);
-            if (!cached && !$("#view").dataset.prerendered) {
+            if (!first && !cached && !$("#view").dataset.prerendered) {
                 $("#view").innerHTML = `<div class="wrap empty"><p>${esc(t("تعذر تحميل المتجر. تأكد من اتصالك بالإنترنت ثم أعد المحاولة."))}</p><button class="btn btn-primary" type="button" onclick="location.reload()">${esc(t("إعادة المحاولة"))}</button></div>`;
             }
         }
@@ -1030,7 +1051,7 @@
         const items = favIds().map((id) => vv.byId.get(id)).filter(Boolean).slice(0, 12);
         if (!items.length) return;
         const html = V.rail(vv, { id: "favs", title: `♥ ${t("مفضلتك")}`, link: { href: `${BASE}fav/`, text: t("عرض الكل") }, items });
-        const anchor = $("#view .gift-promo") || $("#view .tiles");
+        const anchor = $("#view .gift-hub") || $("#view .tiles");
         if (anchor) anchor.insertAdjacentHTML(anchor.classList.contains("tiles") ? "afterend" : "beforebegin", html);
     }
 
@@ -3852,5 +3873,6 @@
     sessionChannel();
     track("visit");
     try { S.coupon = JSON.parse(session.get(KEYS.coupon) || "null"); } catch { S.coupon = null; }
+    loadTop();
     loadData().then(() => { captureCouponParam(); return checkAdmin(); });
 })();
