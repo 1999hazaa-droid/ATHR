@@ -1466,12 +1466,3 @@ html.theme-dark .wa .link-mini { color: #F1B7C0; }
 .dl h3{margin:6px 0 0;font-size:15px}
 .iv-row.dl-s-failed{border-inline-start:4px solid #c0392b}.iv-row.dl-s-out{border-inline-start:4px solid #2a6fd6}.iv-row.dl-s-delivered{border-inline-start:4px solid #2e8b57}
 .iv-badge.dl-b-delivered{background:#cfe9d6;color:#1d5a33}.iv-badge.dl-b-failed{background:#f3c9c4;color:#7a1f14}.iv-badge.dl-b-out{background:#cfe0f6;color:#173f78}.iv-badge.dl-b-ready{background:#f6e3a1;color:#5a4300}
-
-/* ROA AI */
-.ra-row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--a-line, #eee); font-size: 14px; }
-.ra-row b { text-align: left; }
-.ra-src { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--a-line, #ddd); font-size: 11.5px; color: var(--a-muted, #777); }
-.ra-ul, .ra-ol { margin: 6px 0; padding-inline-start: 20px; display: grid; gap: 6px; font-size: 14px; }
-.ra .am-bot h4, .ra-report h4 { margin: 10px 0 4px; font-size: 14px; }
-.ra-report h3 { margin: 0 0 6px; font-size: 16px; }
-.ra .asst-log { min-height: 160px; max-height: 55vh; }
