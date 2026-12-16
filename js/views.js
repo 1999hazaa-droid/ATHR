@@ -81,7 +81,7 @@
             const key = g ? g[0].id : pr.id;
             sold.set(key, (sold.get(key) || 0) + (Number(r.units) || 0));
         });
-        return {
+        return (V._ctx = {
             cfg,
             products,
             categories,
@@ -99,7 +99,7 @@
             groups,
             reviewsByProduct,
             colorById: new Map((cfg.colors || []).map((c) => [c.id, c]))
-        };
+        });
     };
 
     // =====================================================
@@ -118,6 +118,7 @@
     V.ct = ct;
 
     const ICON = {
+        filter: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>',
         truck: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5h11v9.5H3z"/><path d="M14 9.5h4l3 3.2V16h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17.5" cy="17.5" r="1.8"/></svg>',
         card: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg>',
         check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
@@ -200,10 +201,15 @@
         return out;
     };
 
+    // الأكثر مبيعاً = وحدات الطلبات الفعلية (v.sold)، والأحدث = تاريخ الإضافة الفعلي
+    V.unitsOf = (v, p) => v.sold.get((v.groups.get(p.id) || [p])[0].id) || 0;
     V.sortList = function (list, sort) {
         const out = list.slice();
+        const v = V._ctx;
         if (sort === "asc") out.sort((a, b) => a.price - b.price);
-        if (sort === "desc") out.sort((a, b) => b.price - a.price);
+        else if (sort === "desc") out.sort((a, b) => b.price - a.price);
+        else if (sort === "best" && v) { const idx = new Map(out.map((p, i) => [p, i])); out.sort((a, b) => V.unitsOf(v, b) - V.unitsOf(v, a) || idx.get(a) - idx.get(b)); }
+        else if (sort === "new") { const idx = new Map(out.map((p, i) => [p, i])); out.sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")) || idx.get(a) - idx.get(b)); }
         return out;
     };
 
@@ -364,7 +370,7 @@
         return `<button class="btn btn-primary" type="button" data-add="${esc(p.id)}">${esc(ct(v, "texts.add_to_cart"))}</button>`;
     };
 
-    V.card = function (v, p, { eager = false, high = false } = {}) {
+    V.card = function (v, p, { eager = false, high = false, search = false } = {}) {
         const out = p.is_available === false;
         const sale = !out && Number(p.old_price) > Number(p.price);
         const pct = sale ? Math.round((1 - p.price / p.old_price) * 100) : 0;
@@ -389,8 +395,10 @@
                 ${V.cardSwatches(v, p)}
                 ${V.priceHTML(v, p)}
                 ${V.lowStock(v, p) ? `<span class="card-low">🔥 ${esc(t("باقي {n} فقط", { n: V.lowStock(v, p) }))}</span>` : ""}
+                ${search ? `<span class="card-stock ${out ? "no" : "yes"}">${esc(out ? t("غير متوفر حالياً") : t("متوفر"))}</span>` : ""}
             </div>
             <div class="card-action" data-action-for="${esc(p.id)}">${V.cardAction(v, p)}</div>
+            ${search ? `<a class="card-view" href="${url}">${esc(t("عرض المنتج"))}</a>` : ""}
         </article>`;
     };
 
@@ -401,10 +409,10 @@
         return `<button class="fav-btn${big ? " big" : ""}${on ? " on" : ""}" type="button" data-fav="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc(on ? t("إزالة من المفضلة") : t("أضف للمفضلة"))}">${ICON.heart}${big ? `<span>${esc(on ? t("في المفضلة") : t("أضف للمفضلة"))}</span>` : ""}</button>`;
     };
 
-    V.grid = function (v, list, { eagerCount = 4 } = {}) {
+    V.grid = function (v, list, { eagerCount = 4, search = false } = {}) {
         if (!list.length) return "";
         const one = Number(v.cfg.theme.grid_mobile) === 1;
-        return `<div class="grid${one ? " one" : ""}">${list.map((p, i) => V.card(v, p, { eager: i < eagerCount, high: i < 2 })).join("")}</div>`;
+        return `<div class="grid${one ? " one" : ""}">${list.map((p, i) => V.card(v, p, { eager: i < eagerCount, high: i < 2, search })).join("")}</div>`;
     };
 
     V.rail = function (v, { id, title, link, items, cards }) {
@@ -772,13 +780,16 @@
         </nav>`;
     };
 
-    V.sortSelect = function (v, sort) {
+    V.sortSelect = function (v, sort, { rel = false } = {}) {
         if (v.cfg.theme.show_sort === false) return "";
-        return `<label class="sr-only" for="sortSelect">${esc(t("ترتيب حسب السعر"))}</label>
+        const o = (val, label) => `<option value="${val}"${(sort === val || (!sort && val === (rel ? "rel" : "default"))) ? " selected" : ""}>${esc(label)}</option>`;
+        return `<label class="sr-only" for="sortSelect">${esc(t("ترتيب النتائج"))}</label>
             <select class="select" id="sortSelect">
-                <option value="default"${sort === "default" || !sort ? " selected" : ""}>${esc(t("الترتيب الافتراضي"))}</option>
-                <option value="asc"${sort === "asc" ? " selected" : ""}>${esc(t("السعر: الأقل أولاً"))}</option>
-                <option value="desc"${sort === "desc" ? " selected" : ""}>${esc(t("السعر: الأعلى أولاً"))}</option>
+                ${rel ? o("rel", t("الأكثر صلة")) : o("default", t("الترتيب الافتراضي"))}
+                ${o("best", t("الأكثر مبيعاً"))}
+                ${o("new", t("الأحدث إضافة"))}
+                ${o("asc", t("السعر: الأقل أولاً"))}
+                ${o("desc", t("السعر: الأعلى أولاً"))}
             </select>`;
     };
 
@@ -993,10 +1004,10 @@
         return left > 0 ? `<div class="more-wrap"><button class="btn btn-ghost more-btn" type="button" data-more>${esc(t("عرض المزيد"))} <small>(${left})</small></button></div>` : "";
     };
 
-    V.limitedGrid = function (v, list, shown) {
+    V.limitedGrid = function (v, list, shown, opts = {}) {
         const size = V.pageSize(v);
         const n = size ? Math.max(size, shown || 0) : list.length;
-        return `${V.grid(v, list.slice(0, n))}${V.moreBtn(v, list.length, Math.min(n, list.length))}`;
+        return `${V.grid(v, list.slice(0, n), opts)}${V.moreBtn(v, list.length, Math.min(n, list.length))}`;
     };
 
     // كل المنتجات في الرئيسية: فلترة سريعة بالقسم + «عرض المزيد»
@@ -1205,23 +1216,183 @@
 
     V.searchResults = (v, q) => V.searchScored(v, q).list;
 
-    V.search = function (v, q, { sort = "default" } = {}) {
-        const found = V.searchScored(v, q);
-        const list = V.sortList(found.list, sort);
+    // ---------- الفلاتر (تُحفظ في الرابط ليسهل الرجوع والمشاركة) ----------
+    V.parseFilters = function (params) {
+        const num = (k) => { const x = Number(String(params.get(k) || "").replace(/[^\d.]/g, "")); return Number.isFinite(x) && x > 0 ? x : 0; };
+        const cats = String(params.get("cat") || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 12);
+        const type = ["single", "bundle"].includes(params.get("type")) ? params.get("type") : "";
+        return { cats, min: num("min"), max: num("max"), avail: params.get("avail") === "1", isNew: params.get("new") === "1", sale: params.get("sale") === "1", type };
+    };
+    V.filtersCount = (f) => (f.cats.length ? 1 : 0) + (f.min || f.max ? 1 : 0) + (f.avail ? 1 : 0) + (f.isNew ? 1 : 0) + (f.sale ? 1 : 0) + (f.type ? 1 : 0);
+    V.searchQuery = function (q, f, sort) {
+        const p = new URLSearchParams();
+        if (q) p.set("q", q);
+        if (f.cats.length) p.set("cat", f.cats.join(","));
+        if (f.min) p.set("min", String(f.min));
+        if (f.max) p.set("max", String(f.max));
+        if (f.avail) p.set("avail", "1");
+        if (f.isNew) p.set("new", "1");
+        if (f.sale) p.set("sale", "1");
+        if (f.type) p.set("type", f.type);
+        if (sort) p.set("sort", sort);
+        const out = p.toString();
+        return out ? `?${out}` : "";
+    };
+    V.isBundle = (v, p) => {
+        const gift = V.giftCategory(v);
+        return Boolean(gift && p.category_id === gift.id) || (Array.isArray(p.components) && p.components.length > 0);
+    };
+    V.filterList = function (v, list, f) {
+        const ids = new Set(v.categories.filter((c) => f.cats.includes(c.slug)).map((c) => c.id));
+        return list.filter((p) => {
+            if (f.cats.length && !ids.has(p.category_id)) return false;
+            if (f.min && Number(p.price) < f.min) return false;
+            if (f.max && Number(p.price) > f.max) return false;
+            const ok = p.is_available !== false && ATHR.stockOf(p) !== 0;
+            if (f.avail && !ok) return false;
+            if (f.sale && !(ok && Number(p.old_price) > Number(p.price))) return false;
+            if (f.isNew && !V.isNew(v, p)) return false;
+            if (f.type && (f.type === "bundle") !== V.isBundle(v, p)) return false;
+            return true;
+        });
+    };
+    // قائمة نتائج البحث بعد الفلاتر والترتيب (الأكثر صلة = ترتيب التطابق)
+    V.searchList = function (v, q, f, sort) {
         const has = String(q || "").trim();
+        const found = has ? V.searchScored(v, q) : { list: V.listings(v, v.products), loose: false };
+        const filtered = V.filterList(v, found.list, f);
+        const mode = sort || (has ? "rel" : "default");
+        return { list: mode === "rel" || mode === "default" ? filtered : V.sortList(filtered, mode), loose: found.loose, total: found.list.length, mode };
+    };
+
+    // «هل تقصد؟»: أقرب كلمة موجودة فعلاً في منتجاتنا (حتى خطأين في الكتابة)
+    V.didYouMean = function (v, q) {
+        const words = ATHR.normName(q).split(" ").filter((w) => w.length >= 3);
+        if (!words.length) return "";
+        const vocab = new Map();
+        V.searchIndex(v).forEach((r) => r.tokens.forEach((tk) => { if (tk.length >= 3 && !/^\d+$/.test(tk)) vocab.set(tk, (vocab.get(tk) || 0) + 1); }));
+        let changed = false;
+        const out = words.map((w) => {
+            if (vocab.has(w) || vocab.has(stripAl(w)) || synMap.has(w) || synMap.has(stripAl(w))) return w;
+            let best = null, bd = 3;
+            vocab.forEach((n, tk) => {
+                const d = editDistance(stripAl(w), stripAl(tk), 2);
+                if (d < bd || (d === bd && best && n > vocab.get(best))) { bd = d; best = tk; }
+            });
+            if (best && bd <= 2) { changed = true; return best; }
+            return w;
+        });
+        return changed ? out.join(" ") : "";
+    };
+
+    const filterChips = (v, q, f, sort) => {
+        const chips = [];
+        const rm = (patch, label) => chips.push(`<button class="chip on fchip" type="button" data-fpatch='${esc(JSON.stringify(patch))}'>${esc(label)} <span aria-hidden="true">×</span><span class="sr-only">${esc(t("إزالة"))}</span></button>`);
+        f.cats.forEach((slug) => { const c = v.categories.find((x) => x.slug === slug); if (c) rm({ cats: f.cats.filter((x) => x !== slug) }, V.cname(c)); });
+        if (f.min || f.max) rm({ min: 0, max: 0 }, `${f.min ? t("من {n}", { n: f.min }) : ""}${f.min && f.max ? " " : ""}${f.max ? t("إلى {n}", { n: f.max }) : ""} ${t("ر.ع")}`);
+        if (f.avail) rm({ avail: false }, t("المتوفر فقط"));
+        if (f.isNew) rm({ isNew: false }, t("الجديد"));
+        if (f.sale) rm({ sale: false }, t("المخفّض"));
+        if (f.type) rm({ type: "" }, f.type === "bundle" ? t("باقات الهدايا") : t("منتجات منفردة"));
+        return chips.length ? `<div class="fchips">${chips.join("")}<button class="link-btn" type="button" data-fclear>${esc(t("مسح الكل"))}</button></div>` : "";
+    };
+
+    V.filterSheet = function (v, f, count) {
+        const cats = v.categories.filter((c) => v.counts.get(c.id));
+        const chk = (name, val, label, on, extra = "") => `<label class="chip fopt${on ? " on" : ""}"><input type="${name === "cat" ? "checkbox" : "checkbox"}" name="${name}" value="${esc(val)}"${on ? " checked" : ""} hidden>${esc(label)}${extra}</label>`;
+        return `<div class="sheet-head"><h2>${esc(t("تصفية المنتجات"))}</h2><button class="close" type="button" data-close-sheet aria-label="${esc(t("إغلاق"))}">×</button></div>
+            <form class="fsheet" id="fsheet" onsubmit="return false">
+                <fieldset><legend>${esc(t("التصنيف"))}</legend><div class="fgrid">${cats.map((c) => chk("cat", c.slug, V.cname(c), f.cats.includes(c.slug), ` <small>${v.counts.get(c.id)}</small>`)).join("")}</div></fieldset>
+                <fieldset><legend>${esc(t("السعر (ر.ع)"))}</legend><div class="fprice">
+                    <label><span>${esc(t("من"))}</span><input class="input" name="min" type="number" inputmode="decimal" min="0" step="0.5" value="${f.min || ""}" placeholder="0"></label>
+                    <label><span>${esc(t("إلى"))}</span><input class="input" name="max" type="number" inputmode="decimal" min="0" step="0.5" value="${f.max || ""}" placeholder="∞"></label></div></fieldset>
+                <fieldset><legend>${esc(t("الحالة"))}</legend><div class="fgrid">
+                    ${chk("avail", "1", t("المتوفر فقط"), f.avail)}${chk("new", "1", t("الجديد"), f.isNew)}${chk("sale", "1", t("المخفّض فعلياً"), f.sale)}</div></fieldset>
+                <fieldset><legend>${esc(t("نوع المنتج"))}</legend><div class="fgrid">
+                    <label class="chip fopt${!f.type ? " on" : ""}"><input type="radio" name="type" value="" ${!f.type ? "checked" : ""} hidden>${esc(t("الكل"))}</label>
+                    <label class="chip fopt${f.type === "single" ? " on" : ""}"><input type="radio" name="type" value="single" ${f.type === "single" ? "checked" : ""} hidden>${esc(t("منتجات منفردة"))}</label>
+                    <label class="chip fopt${f.type === "bundle" ? " on" : ""}"><input type="radio" name="type" value="bundle" ${f.type === "bundle" ? "checked" : ""} hidden>${esc(t("باقات الهدايا"))}</label></div></fieldset>
+            </form>
+            <div class="fsheet-foot"><button class="btn btn-ghost" type="button" data-fclear>${esc(t("مسح الكل"))}</button><button class="btn btn-primary" type="button" data-close-sheet id="fCount">${esc(V.countLabel(count))}</button></div>`;
+    };
+    V.countLabel = (n) => (n ? t("عرض {n} منتج", { n }) : t("لا توجد نتائج"));
+
+    // بحث/تصفح بالفلاتر. بدون كلمة ولا فلاتر: صفحة البداية (أقسام) كما كانت
+    V.search = function (v, q, { sort = "", f = null, shown = 0 } = {}) {
+        f = f || V.parseFilters(new URLSearchParams());
+        const has = String(q || "").trim();
+        const nf = V.filtersCount(f);
+        const res = V.searchList(v, q, f, sort);
+        const list = res.list;
+        const browsing = has || nf;
+        const best = V.bestSellers(v);
+        const dym = has && !res.total ? V.didYouMean(v, q) : "";
+        const empty = browsing && !list.length;
+        const cats = v.categories.filter((c) => v.counts.get(c.id));
+        const noSales = res.mode === "best" && !v.sold.size;
         return `<section class="catalog section" id="catalog">
             <div class="wrap">
                 <div class="section-head">
-                    <h1>${has ? `${esc(t("نتائج «{q}»", { q }))} <small class="muted">(${list.length})</small>` : esc(t("ابحث في المنتجات"))}</h1>
-                    ${list.length ? V.sortSelect(v, sort) : ""}
+                    <h1>${has ? esc(t("نتائج «{q}»", { q })) : esc(nf ? t("المنتجات") : t("ابحث في المنتجات"))}${browsing ? ` <small class="muted" id="resCount">(${list.length})</small>` : ""}</h1>
                 </div>
+                <div class="ftools">
+                    <button class="btn btn-ghost fbtn" type="button" data-fopen aria-haspopup="dialog">${ICON.filter || ""}<span>${esc(t("تصفية"))}</span>${nf ? `<b class="fbadge">${nf}</b>` : ""}</button>
+                    ${browsing && list.length ? V.sortSelect(v, res.mode, { rel: Boolean(has) }) : ""}
+                </div>
+                ${filterChips(v, q, f, sort)}
                 ${V.curNote(v)}
-                ${found.loose ? `<p class="search-loose">${esc(t("ما لقينا كل الكلمات، هذه أقرب النتائج:"))}</p>` : ""}
-                ${!has ? `<div class="cat-chips search-chips">${v.categories.filter((c) => v.counts.get(c.id)).slice(0, 10).map((c) => `<a class="chip" href="${ATHR.url.category(c)}">${esc(V.cname(c))}</a>`).join("")}</div>` : ""}
-                <div id="gridBox">${list.length ? V.grid(v, list) : `<div class="empty"><p>${esc(has ? t("لا توجد نتائج. جرّب اسم فريق أو شخصية أو قسم.") : t("اكتب اسم فريق أو شخصية أو جامعة في خانة البحث بالأعلى."))}</p></div>`}</div>
+                ${res.loose ? `<p class="search-loose">${esc(t("ما لقينا كل الكلمات، هذه أقرب النتائج:"))}</p>` : ""}
+                ${noSales && list.length ? `<p class="search-loose">${esc(t("لا توجد بيانات مبيعات كافية بعد، فالترتيب الحالي افتراضي."))}</p>` : ""}
+                ${!browsing ? `<div class="cat-chips search-chips">${cats.slice(0, 10).map((c) => `<a class="chip" href="${ATHR.url.category(c)}">${esc(V.cname(c))}</a>`).join("")}</div>` : ""}
+                <div id="gridBox">${list.length ? V.limitedGrid(v, list, shown, { search: true }) : empty ? V.noResults(v, q, f, dym, cats, best) : `<div class="empty"><p>${esc(t("اكتب اسم فريق أو شخصية أو جامعة في خانة البحث بالأعلى."))}</p></div>`}</div>
             </div>
         </section>
-        ${list.length ? "" : V.tiles(v)}`;
+        ${browsing ? "" : V.tiles(v)}`;
+    };
+
+    V.noResults = function (v, q, f, dym, cats, best) {
+        const hasQ = String(q || "").trim();
+        const filtered = V.filtersCount(f) > 0;
+        const link = (patchQ) => `${ATHR.url.page("search", patchQ)}`;
+        return `<div class="empty nores">
+            <h2>${esc(filtered && (!hasQ || V.searchScored(v, q).list.length) ? t("لا توجد منتجات بهذه الفلاتر") : t("ما لقينا نتائج لبحثك"))}</h2>
+            ${dym ? `<p>${esc(t("هل تقصد:"))} <a class="dym" href="${ATHR.url.page("search", `q=${encodeURIComponent(dym)}`)}"><b>${esc(dym)}</b></a>؟</p>` : ""}
+            <p>${esc(filtered ? t("جرّب تخفيف الفلاتر أو مسحها.") : t("جرّب كلمة أبسط، أو اسم فريق أو شخصية أو قسم، أو بالإنجليزي."))}</p>
+            ${filtered ? `<button class="btn btn-primary" type="button" data-fclear>${esc(t("مسح الفلاتر"))}</button>` : ""}
+            <h3>${esc(t("تصفّح الأقسام"))}</h3>
+            <div class="cat-chips search-chips">${cats.slice(0, 12).map((c) => `<a class="chip" href="${ATHR.url.category(c)}">${esc(V.cname(c))} <small>${v.counts.get(c.id)}</small></a>`).join("")}</div>
+            ${best.length ? `<h3>${esc(t("قد يعجبك"))}</h3>${V.grid(v, best.slice(0, 4), { search: true })}` : ""}
+        </div>`;
+    };
+
+    // اقتراحات فورية تحت مربع البحث: منتجات بصورها وأسعارها وأقسام مطابقة
+    V.suggest = function (v, q) {
+        const term = ATHR.normName(q);
+        if (!term) return "";
+        const found = V.searchScored(v, q);
+        const items = found.list.slice(0, 6);
+        const words = term.split(" ").filter(Boolean);
+        const cats = v.categories.filter((c) => v.counts.get(c.id)).filter((c) => { const nm = ATHR.normName(`${c.name} ${c.name_en || ""}`); return words.every((w) => nm.includes(w) || nm.includes(stripAl(w))); }).slice(0, 3);
+        const url = (qq) => `${ATHR.url.page("search", `q=${encodeURIComponent(qq)}`)}`;
+        if (!items.length && !cats.length) {
+            const dym = V.didYouMean(v, q);
+            return `<div class="sg-empty">${esc(t("ما لقينا نتائج"))}${dym ? ` — ${esc(t("هل تقصد:"))} <a href="${url(dym)}" data-sg><b>${esc(dym)}</b></a>؟` : ""}</div>`;
+        }
+        const row = (p) => {
+            const out = p.is_available === false || ATHR.stockOf(p) === 0;
+            const src = V.img(p);
+            const sale = !out && Number(p.old_price) > Number(p.price);
+            return `<a class="sg-row" role="option" href="${ATHR.url.product(p)}" data-sg>
+                <span class="sg-img">${src ? `<img src="${esc(src)}" alt="" width="44" height="44" loading="lazy" decoding="async">` : ""}</span>
+                <span class="sg-txt"><b>${esc(V.pname(p))}</b><small>${esc(L(V.catOf(v, p) || {}, "name") || "")}</small></span>
+                <span class="sg-price">${out ? `<em class="sg-out">${esc(t("غير متوفر"))}</em>` : `<b>${local(v, p.price)}</b>${sale ? `<s>${local(v, p.old_price)}</s>` : ""}`}</span>
+            </a>`;
+        };
+        return `<div class="sg-list" role="listbox">
+            ${cats.map((c) => `<a class="sg-cat" role="option" href="${ATHR.url.category(c)}" data-sg>${esc(t("قسم"))}: <b>${esc(V.cname(c))}</b> <small>${v.counts.get(c.id)}</small></a>`).join("")}
+            ${items.map(row).join("")}
+            <a class="sg-all" role="option" href="${url(q)}" data-sg>${esc(t("عرض كل النتائج"))} (${found.list.length})</a>
+        </div>`;
     };
 
     // =====================================================

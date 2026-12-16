@@ -721,7 +721,7 @@
                 return { name: a };
             case "done": return { name: "done", no: params.get("no") || "" };
             case "review": return { name: "review", p: params.get("p") || "", o: params.get("o") || "" };
-            case "search": return { name: "search", q: params.get("q") || "" };
+            case "search": return { name: "search", q: (params.get("q") || "").slice(0, 80), f: V.parseFilters(params), sort: ["rel", "best", "new", "asc", "desc"].includes(params.get("sort")) ? params.get("sort") : "" };
             case "fav": return { name: "fav" };
             case "points": return { name: "points" };
             case "gift": return { name: "gift", c: params.get("c") || "" };
@@ -816,6 +816,8 @@
         const input = $("#searchInput");
         if (route.name === "search" && document.activeElement !== input) input.value = route.q;
         if (route.name !== "search" && !hydrate && document.activeElement !== input) input.value = "";
+        if (S.hideSg) S.hideSg();
+        if (S.syncClear) S.syncClear();
         startDeferredMedia();
 
         if (!hydrate && changed) {
@@ -981,7 +983,7 @@
     // PAGES: home, category, search, not found
     // =====================================================
 
-    const shownKey = () => (S.route.name === "home" ? `home:${S.homeCat}` : `${S.route.name}:${S.route.slug || ""}`);
+    const shownKey = () => (S.route.name === "home" ? `home:${S.homeCat}` : S.route.name === "search" ? `search:${location.search}` : `${S.route.name}:${S.route.slug || ""}`);
 
     function renderHome() {
         const old = new Map([...document.querySelectorAll("#ad video")].filter((x) => x.readyState > 0).map((x) => [x.getAttribute("src"), x]));
@@ -1142,7 +1144,7 @@
     }
 
     function renderSearch(route) {
-        $("#view").innerHTML = V.search(v(), route.q, { sort: S.sort });
+        $("#view").innerHTML = V.search(v(), route.q, { sort: route.sort, f: route.f, shown: S.shown[shownKey()] || 0 });
     }
 
     function renderNotFound() {
@@ -1173,7 +1175,7 @@
             box.innerHTML = V.limitedGrid(vv, V.sortList(list, S.sort), S.shown[shownKey()] || 0);
             return;
         }
-        if (r.name === "search") list = V.searchResults(vv, r.q);
+        if (r.name === "search") { renderSearch(r); return; }
         box.innerHTML = V.grid(vv, V.sortList(list, S.sort));
     }
 
@@ -1190,11 +1192,12 @@
             const cat = findCategory(r.slug);
             if (cat) list = V.listings(vv, vv.products.filter((p) => p.category_id === cat.id));
         }
-        list = V.sortList(list, S.sort);
+        if (r.name === "search") list = V.searchList(vv, r.q, r.f, r.sort).list;
+        else list = V.sortList(list, S.sort);
         const size = V.pageSize(vv) || list.length;
         const now = grid.children.length;
         const next = Math.min(list.length, now + size);
-        grid.insertAdjacentHTML("beforeend", list.slice(now, next).map((p) => V.card(vv, p)).join(""));
+        grid.insertAdjacentHTML("beforeend", list.slice(now, next).map((p) => V.card(vv, p, { search: r.name === "search" })).join(""));
         S.shown[shownKey()] = next;
         const more = box.querySelector(".more-wrap");
         if (more) more.outerHTML = V.moreBtn(vv, list.length, next);
@@ -3295,6 +3298,9 @@
             return;
         }
         const d = el.dataset;
+        if (d.fopen !== undefined) { openFilters(); return; }
+        if (d.fclear !== undefined) { clearFilters(); return; }
+        if (d.fpatch) { try { setSearch(JSON.parse(d.fpatch)); } catch { /* ignore */ } return; }
         // تواصل عبر واتساب (زر واتساب العائم أو أزرار واتساب)
         if (el.id === "waFloat" || el.classList.contains("btn-wa")) pixelSend("Contact");
 
@@ -3597,6 +3603,8 @@
 
     document.addEventListener("change", (e) => {
         const el = e.target;
+        if (el.id === "sortSelect" && S.route.name === "search") { setSearch({ sort: el.value }); return; }
+        if (el.closest && el.closest("#fsheet")) { applyFilterSheet(); return; }
         if (el.id === "sortSelect") {
             S.sort = el.value;
             rerenderGrid();
@@ -3729,7 +3737,9 @@
             e.preventDefault();
             const q = $("#searchInput").value.trim();
             $("#searchInput").blur();
-            afterReady(() => navigate(`${BASE}search/${q ? `?q=${encodeURIComponent(q)}` : ""}`, { replace: S.route.name === "search" }));
+            if (S.hideSg) S.hideSg();
+            const keep = S.route.name === "search" ? S.route : { f: V.parseFilters(new URLSearchParams()), sort: "" };
+            afterReady(() => navigate(`${BASE}search/${V.searchQuery(q, keep.f, keep.sort)}`, { replace: S.route.name === "search" }));
         }
     });
 
@@ -3737,21 +3747,126 @@
         if (e.key === "Escape") closeSheet();
     });
 
+    // ---------- البحث: اقتراحات فورية + فلاتر ----------
+    function setSearch(patch) {
+        const r = S.route.name === "search" ? S.route : { q: "", f: V.parseFilters(new URLSearchParams()), sort: "" };
+        const f = { ...r.f };
+        ["cats", "min", "max", "avail", "isNew", "sale", "type"].forEach((k) => { if (patch[k] !== undefined) f[k] = patch[k]; });
+        const q = patch.q !== undefined ? patch.q : r.q;
+        const sort = patch.sort !== undefined ? patch.sort : r.sort;
+        const url = `${BASE}search/${V.searchQuery(q, f, sort)}`;
+        if (S.route.name !== "search") { navigate(url); return; }
+        history.replaceState({ ...(history.state || {}) }, "", url);
+        render({ scroll: "keep" });
+    }
+
+    function clearFilters() {
+        setSearch({ cats: [], min: 0, max: 0, avail: false, isNew: false, sale: false, type: "" });
+        refreshFilterCount();
+        const form = $("#fsheet");
+        if (form) { const r = S.route; $("#sheet .sheet-panel").innerHTML = V.filterSheet(v(), r.f, V.searchList(v(), r.q, r.f, r.sort).list.length); }
+    }
+
+    function openFilters() {
+        const r = S.route;
+        if (r.name !== "search") return;
+        openSheet(V.filterSheet(v(), r.f, V.searchList(v(), r.q, r.f, r.sort).list.length), { modal: true, label: t("تصفية المنتجات"), kind: "filters" });
+    }
+
+    function refreshFilterCount() {
+        const btn = $("#fCount");
+        if (btn && S.route.name === "search") btn.textContent = V.countLabel(V.searchList(v(), S.route.q, S.route.f, S.route.sort).list.length);
+    }
+
+    // أي تغيير داخل نافذة الفلاتر يُطبَّق فوراً على النتائج خلفها، وزر الأسفل يعرض العدد
+    function applyFilterSheet() {
+        const form = $("#fsheet");
+        if (!form) return;
+        form.querySelectorAll(".fopt").forEach((l) => { const i = l.querySelector("input"); l.classList.toggle("on", Boolean(i && i.checked)); });
+        const num = (n) => { const x = Number(String(form.elements[n].value || "").replace(/[^\d.]/g, "")); return Number.isFinite(x) && x > 0 ? x : 0; };
+        let min = num("min"), max = num("max");
+        if (min && max && min > max) [min, max] = [max, min];
+        const checked = (n) => Boolean(form.querySelector(`input[name="${n}"]:checked`));
+        const typeEl = form.querySelector('input[name="type"]:checked');
+        setSearch({
+            cats: [...form.querySelectorAll('input[name="cat"]:checked')].map((i) => i.value),
+            min, max, avail: checked("avail"), isNew: checked("new"), sale: checked("sale"), type: typeEl ? typeEl.value : ""
+        });
+        refreshFilterCount();
+    }
+
     let searchTimer;
-    $("#searchInput").addEventListener("input", (e) => {
-        clearTimeout(searchTimer);
-        const q = e.target.value.trim();
-        searchTimer = setTimeout(() => {
-            afterReady(() => {
-                const target = `${BASE}search/${q ? `?q=${encodeURIComponent(q)}` : ""}`;
-                const onSearch = S.route.name === "search";
-                if (!q && !onSearch) return;
-                saveScroll();
-                history[onSearch ? "replaceState" : "pushState"]({}, "", target);
-                render({ scroll: onSearch ? "keep" : "top" });
-            });
-        }, 250);
-    });
+    (function setupSearchBox() {
+        const box = $("#searchBox");
+        const input = $("#searchInput");
+        if (!box || !input) return;
+        const sg = document.createElement("div");
+        sg.id = "suggest";
+        sg.hidden = true;
+        const clr = document.createElement("button");
+        clr.type = "button";
+        clr.className = "s-clear";
+        clr.hidden = true;
+        clr.textContent = "×";
+        clr.setAttribute("aria-label", t("مسح البحث"));
+        box.append(clr, sg);
+        input.setAttribute("aria-autocomplete", "list");
+        input.setAttribute("aria-controls", "suggest");
+        let sgTimer;
+        const opts = () => [...sg.querySelectorAll('[role="option"]')];
+        const hide = () => { sg.hidden = true; sg.innerHTML = ""; input.setAttribute("aria-expanded", "false"); };
+        const sync = () => { clr.hidden = !input.value; };
+        const show = () => {
+            const q = input.value.trim();
+            if (!q || !S.loaded || S.route.name === "search") { hide(); return; }
+            const html = V.suggest(v(), q);
+            if (!html) { hide(); return; }
+            sg.innerHTML = html;
+            sg.hidden = false;
+            input.setAttribute("aria-expanded", "true");
+        };
+        S.hideSg = hide;
+        S.syncClear = sync;
+        input.addEventListener("input", () => {
+            const q = input.value.trim();
+            sync();
+            clearTimeout(searchTimer);
+            clearTimeout(sgTimer);
+            if (S.route.name === "search") {
+                hide();
+                searchTimer = setTimeout(() => afterReady(() => setSearch({ q })), 250);
+                return;
+            }
+            sgTimer = setTimeout(() => afterReady(show), 90);
+        });
+        input.addEventListener("focus", () => { sync(); show(); });
+        input.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") { hide(); return; }
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+            const list = opts();
+            if (!list.length || sg.hidden) return;
+            e.preventDefault();
+            const cur = list.findIndex((x) => x.classList.contains("sel"));
+            const next = e.key === "ArrowDown" ? (cur + 1) % list.length : (cur - 1 + list.length) % list.length;
+            list.forEach((x, i) => { x.classList.toggle("sel", i === next); x.setAttribute("aria-selected", String(i === next)); });
+            list[next].scrollIntoView({ block: "nearest" });
+        });
+        box.addEventListener("submit", (e) => {
+            const sel = opts().find((x) => x.classList.contains("sel"));
+            if (sel) { e.preventDefault(); e.stopImmediatePropagation(); hide(); sel.click(); }
+        }, true);
+        clr.addEventListener("click", () => {
+            input.value = "";
+            sync();
+            hide();
+            input.focus();
+            if (S.route.name === "search") afterReady(() => setSearch({ q: "" }));
+        });
+        document.addEventListener("click", (e) => {
+            if (!e.target.closest("#searchBox")) hide();
+        });
+        sg.addEventListener("click", () => { setTimeout(hide, 0); });
+    })();
 
     // =====================================================
     // OWNER AREA (لوحة التحكم ودفتر الطلبيات)
