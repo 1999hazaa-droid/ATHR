@@ -3134,3 +3134,9 @@ html.lb-open { overflow: hidden; }
 .trk-reply { margin: 4px 0 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--text) 6%, transparent); }
 .trk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .trk-actions .btn { flex: 1 1 140px; min-width: 0; }
+
+.trk-steps li.bad { color: #b3261e; }
+.trk-steps li.bad .dot { background: #b3261e; box-shadow: 0 0 0 4px color-mix(in srgb, #b3261e 18%, transparent); }
+.trk-ship { border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent); padding-top: 10px; display: grid; gap: 6px; }
+.trk-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.trk-hist li { display: flex; justify-content: space-between; gap: 8px; }

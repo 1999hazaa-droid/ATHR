@@ -598,7 +598,7 @@
                 const s = ATHR.shippingFor(d, [{ product: p, qty: 1 }], cfg);
                 price = t("{price} لكل كيلو (هذا المنتج {cost})", { price: money(v, d.price), cost: money(v, s.cost) });
             }
-            return `<span>${esc(L(d, "name"))}: <b>${esc(price)}</b></span>`;
+            return `<span>${esc(L(d, "name"))}: <b>${esc(price)}</b>${d.eta ? ` <small class="muted">· ${esc(t("المدة المتوقعة: {eta}", { eta: d.eta }))}</small>` : ""}</span>`;
         });
         return `<div class="info-box">
             <div class="info-row">${ICON.truck}<div>
@@ -1712,10 +1712,11 @@
                 ${delivery.map((d) => {
                     const list = V.flagsFor(v, d);
                     const note = L(d, "note");
-                    return `<p><b>${esc(L(d, "name"))}</b>: ${esc(V.deliveryPriceLabel(v, d))}${list.length && list.length < enabledCount ? `<br><span class="muted">${esc(t("إلى: {countries}", { countries: V.countriesText(list) }))}</span>` : ""}${note ? `<br><span class="muted">${esc(note)}</span>` : ""}</p>`;
+                    return `<p><b>${esc(L(d, "name"))}</b>: ${esc(V.deliveryPriceLabel(v, d))}${d.eta ? `<br><span class="muted">${esc(t("المدة المتوقعة: {eta}", { eta: d.eta }))}</span>` : ""}${list.length && list.length < enabledCount ? `<br><span class="muted">${esc(t("إلى: {countries}", { countries: V.countriesText(list) }))}</span>` : ""}${note ? `<br><span class="muted">${esc(note)}</span>` : ""}</p>`;
                 }).join("")}
                 ${free ? `<p>${esc(free)}</p>` : ""}
                 <p class="muted">${esc(t("نوصّل لكل ولايات سلطنة عُمان."))}</p>
+                ${(() => { const off = ATHR.countries(cfg).filter((c) => c.enabled && !ATHR.deliveriesFor(cfg, c.code).length); return off.length ? `<p class="muted">${esc(t("غير متاح حاليًا التوصيل إلى: {countries}", { countries: V.countriesText(off) }))}</p>` : ""; })()}
                 <h2>${esc(t("طرق الدفع"))}</h2>
                 ${V.paymentGroups(v).map((g) => `<p>${g.countries.length < enabledCount ? `<b>${esc(V.countriesText(g.countries))}:</b> ` : ""}${esc(g.names)}</p>`).join("")}
                 ${(cfg.order.payments || []).filter((p) => p.enabled && L(p, "note")).map((p) => `<p class="muted">${esc(L(p, "name"))}: ${esc(fill(v, L(p, "note")))}</p>`).join("")}

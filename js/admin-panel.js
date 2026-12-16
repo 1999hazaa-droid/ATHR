@@ -1417,6 +1417,10 @@
             ${number(`config.order.delivery.${i}.price`, d.pricing === "per_kg" ? "السعر لكل كيلو" : "السعر", { help: d.pricing === "per_kg" ? "يُقرَّب الوزن لأعلى كيلو، والحد الأدنى كيلو واحد." : "" })}
             ${countryChecks(`config.order.delivery.${i}.countries`, "متاحة لـ")}
             ${text(`config.order.delivery.${i}.note`, "شرح قصير (اختياري)")}
+            <div class="two">
+                ${text(`config.order.delivery.${i}.eta`, "مدة التوصيل المتوقعة (تظهر للعميل)", { placeholder: "مثال: 2-4 أيام عمل" })}
+                ${number(`config.order.delivery.${i}.eta_days`, "أقصى عدد أيام (لحساب التأخر)", { step: "1", min: "0", help: "اختياري. يُستخدم فقط في تقرير الطلبات المتأخرة." })}
+            </div>
             ${listControls("config.order.delivery", i, o.delivery.length)}
         </li>`).join("");
 
@@ -2964,6 +2968,18 @@
     document.addEventListener("change", (e) => {
         const inp = e.target && e.target.matches && e.target.matches("[data-bk-verify]") ? e.target : null;
         if (inp && inp.files && inp.files[0]) { verifyBackupFile(inp.files[0]); inp.value = ""; }
+    });
+    document.addEventListener("input", (e) => {
+        const t = e.target;
+        if (!t || !t.dataset || !/^dl-(stage|region|period|q)$/.test(t.dataset.a || "")) return;
+        if (t.dataset.a === "dl-q" && e.type === "input") { dlState().q = t.value; renderDelivery(); return; }
+    });
+    document.addEventListener("change", (e) => {
+        const t = e.target;
+        if (!t || !t.dataset || !/^dl-(stage|region|period)$/.test(t.dataset.a || "")) return;
+        const D = dlState();
+        if (t.dataset.a === "dl-stage") D.stage = t.value; else if (t.dataset.a === "dl-region") D.region = t.value; else D.p = t.value;
+        renderDelivery();
     });
     const BACKUP_KINDS = { auto: "تلقائية", manual: "يدوية", "pre-restore": "قبل الاسترجاع" };
 
@@ -4732,6 +4748,7 @@
         if (d.a && /^ad-/.test(d.a) && await adClick(d)) return;
         if (d.a && /^sp-/.test(d.a) && await spClick(d)) return;
         if (d.a && /^iv-/.test(d.a) && await ivClick(d)) return;
+        if (d.a && /^dl-/.test(d.a) && await dlClick(d)) return;
         if (d.a && /^mk-/.test(d.a) && await mktClick(d)) return;
         if (d.a && /^(offer|cust)-/.test(d.a) && await customersClick(d)) return;
         if (d.custKind) {
@@ -5690,7 +5707,7 @@
 
     function renderBook() {
         const pending = A.reviews.filter((r) => r.status === "pending").length;
-        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["ads", "📢 الإعلانات"], ["inventory", "📦 المخزون"], ["support", `🎧 خدمة العملاء${((A.sp && A.sp.rows) || []).filter((x) => x.status === "new").length ? ` (${A.sp.rows.filter((x) => x.status === "new").length})` : ""}`], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
+        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["ads", "📢 الإعلانات"], ["delivery", "🚚 التوصيل"], ["inventory", "📦 المخزون"], ["support", `🎧 خدمة العملاء${((A.sp && A.sp.rows) || []).filter((x) => x.status === "new").length ? ` (${A.sp.rows.filter((x) => x.status === "new").length})` : ""}`], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
         root().innerHTML = `
             <div class="adm-shell">
                 <header class="adm-top">
@@ -5741,6 +5758,7 @@
         else if (A.book === "ads") renderAds();
         else if (A.book === "support") renderSupportBook();
         else if (A.book === "inventory") renderInventory();
+        else if (A.book === "delivery") renderDelivery();
         else if (A.book === "customers") renderCustomers();
         else if (["carts", "camp", "tpl", "mkt"].includes(A.book)) mkRender(A.book);
         else renderOrdersList();
@@ -7366,6 +7384,192 @@
                 spTabBadge();
                 renderSupportBook();
                 toast("انحفظ ✓");
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // =====================================================
+    //  🚚 التوصيل والشحنات
+    //  الحالة الفعلية للشحنة في جدول shipments (منفصل عن حالة الطلب، ويتزامن معها من قاعدة البيانات).
+    //  لا نخترع مدداً ولا شركات ولا أرقام تتبع: كل شي يُدخله المالك، وغير المتوفر يظهر «غير متوفر».
+    // =====================================================
+    const DL_STAGES = { pending: "قيد التجهيز", ready: "جاهز للشحن", out: "خرج للتوصيل", delivered: "تم التسليم", failed: "تعذّر التسليم" };
+    const DL_ERR = { reason_required: "اكتب سبب تعذّر التسليم.", forbidden: "هذه العملية للإدارة فقط.", order_not_found: "رقم الطلب غير موجود.", bad_stage: "حالة غير صحيحة." };
+    function dlState() {
+        if (!A.dl) A.dl = { sec: "list", map: {}, loaded: false, loading: false, err: "", stage: "all", region: "all", q: "", p: "30" };
+        return A.dl;
+    }
+    async function dlLoad() {
+        const D = dlState();
+        if (D.loading) return;
+        D.loading = true; D.err = "";
+        try {
+            const { data, error } = await sb.from("shipments").select("*").limit(5000);
+            if (error) throw error;
+            D.map = {}; (data || []).forEach((r) => { D.map[r.order_no] = r; });
+            D.loaded = true;
+            if (!anState().orders) await anLoad();
+        } catch { D.err = "تعذّر تحميل بيانات الشحنات، تأكد من الاتصال."; }
+        D.loading = false;
+        if (A.view === "orders" && A.book === "delivery") renderDelivery();
+    }
+    function dlRegion(o) {
+        if ((o.country || "OM") !== "OM") return o.governorate || countryLabel(o.country).replace(/^\S+\s/, "") || "غير محدد";
+        const W = ATHR.WILAYAS || {};
+        const w = String(o.wilaya || "").trim();
+        for (const g of Object.keys(W)) if (g === o.governorate || W[g].includes(w)) return g;
+        return o.governorate || (w ? "غير محدد" : "غير محدد");
+    }
+    const dlStage = (o) => { const s = dlState().map[o.order_no]; return s ? s.stage : o.status === "delivered" ? "delivered" : "pending"; };
+    function dlEtaDays(o) {
+        const m = ((cfg().order && cfg().order.delivery) || []).find((x) => x.name === o.delivery_name);
+        const n = m ? Number(m.eta_days) : NaN;
+        return Number.isFinite(n) && n > 0 ? n : null;
+    }
+    function dlOrders() {
+        const D = dlState();
+        const q = D.q.trim().toLowerCase();
+        const from = D.p === "all" ? 0 : Date.now() - (Number(D.p) || 30) * 864e5;
+        return (anState().orders || []).filter((o) => !o.hidden && new Date(o.ordered_at || o.created_at).getTime() >= from)
+            .filter((o) => D.stage === "all" || dlStage(o) === D.stage)
+            .filter((o) => D.region === "all" || dlRegion(o) === D.region)
+            .filter((o) => !q || [o.order_no, o.customer_name, o.phone].some((v) => String(v || "").toLowerCase().includes(q)));
+    }
+    function dlStats(list) {
+        const D = dlState();
+        const by = { pending: 0, ready: 0, out: 0, delivered: 0, failed: 0 };
+        let late = 0, lateKnown = 0, costSum = 0, costN = 0;
+        const reasons = {}, reg = {};
+        list.forEach((o) => {
+            const st = dlStage(o), sh = D.map[o.order_no], r = dlRegion(o);
+            by[st]++;
+            const x = reg[r] || (reg[r] = { n: 0, del: 0, fail: 0, days: [] });
+            x.n++; if (st === "delivered") x.del++; if (st === "failed") x.fail++;
+            const ed = dlEtaDays(o), t0 = new Date(o.ordered_at || o.created_at).getTime();
+            if (st === "delivered" && sh && sh.delivered_at) x.days.push((new Date(sh.delivered_at).getTime() - t0) / 864e5);
+            if (ed) { lateKnown++; const end = st === "delivered" && sh && sh.delivered_at ? new Date(sh.delivered_at).getTime() : st === "delivered" ? null : Date.now(); if (end !== null && (end - t0) / 864e5 > ed) late++; }
+            if (st === "failed") { const k = (sh && sh.fail_reason) || "بدون سبب مسجّل"; reasons[k] = (reasons[k] || 0) + 1; }
+            if (sh && sh.carrier_cost !== null && sh.carrier_cost !== undefined) { costSum += Number(sh.carrier_cost); costN++; }
+        });
+        const done = by.delivered + by.failed;
+        return { by, late, lateKnown, costSum: r3(costSum), costN, reasons, reg, rate: done ? Math.round((by.delivered / done) * 100) : null, done };
+    }
+    const dlAvg = (a) => (a.length ? (a.reduce((s, v) => s + v, 0) / a.length).toFixed(1) : null);
+    function dlDatasets(list) {
+        const D = dlState(), S = dlStats(list);
+        const rows = [["رقم الطلب", "التاريخ", "العميل", "المنطقة", "الولاية", "الحالة", "شركة التوصيل", "رقم التتبع", "سبب التعذّر", "تكلفة الشحن المسجّلة", "رسوم التوصيل على العميل", "تاريخ التسليم"]].concat(list.map((o) => {
+            const sh = D.map[o.order_no] || {};
+            return [o.order_no, muscatTime(o.ordered_at || o.created_at), o.customer_name || "", dlRegion(o), o.wilaya || "", DL_STAGES[dlStage(o)], sh.carrier || "", sh.tracking_no || "", sh.fail_reason || "", sh.carrier_cost === null || sh.carrier_cost === undefined ? "غير متوفر" : sh.carrier_cost, o.delivery_price === null || o.delivery_price === undefined ? "" : o.delivery_price, sh.delivered_at ? muscatTime(sh.delivered_at) : ""];
+        }));
+        const rep = [["المنطقة", "عدد الطلبات", "تم التسليم", "تعذّر", "متوسط مدة التسليم (يوم)"]].concat(Object.keys(S.reg).sort().map((k) => { const x = S.reg[k]; return [k, x.n, x.del, x.fail, dlAvg(x.days) || "غير متوفر"]; }));
+        const sum = [["البند", "القيمة"], ["إجمالي الطلبات", list.length]].concat(Object.keys(DL_STAGES).map((k) => [DL_STAGES[k], S.by[k]])).concat([["نسبة نجاح التسليم (من المنتهية)", S.rate === null ? "غير متوفر" : S.rate + "%"], ["متأخرة (للطرق المحدد لها مدة بالأيام)", S.lateKnown ? S.late : "غير متوفر"], ["مجموع تكلفة الشحن المسجّلة", S.costN ? S.costSum : "غير متوفر"], ["طلبات بتكلفة شحن مسجّلة", S.costN]]);
+        const rs = [["سبب التعذّر", "العدد"]].concat(Object.keys(S.reasons).map((k) => [k, S.reasons[k]]));
+        return { rows, rep, sum, rs };
+    }
+    function dlExport(kind) {
+        const d = dlDatasets(dlOrders()), stamp = muscatDay();
+        if (kind === "xlsx") {
+            XL.download(XL.workbook([{ name: "الملخص", rows: d.sum, widths: [44, 16] }, { name: "المناطق", rows: d.rep, widths: [22, 12, 12, 10, 22] }, { name: "أسباب التعذّر", rows: d.rs, widths: [40, 10] }, { name: "الشحنات", rows: d.rows, widths: [14, 20, 22, 16, 16, 16, 18, 20, 24, 14, 14, 20] }]), `roa-delivery-${stamp}.xlsx`);
+            logAdmin("تصدير تقرير توصيل", "Excel", stamp); toast("نُزّل ملف Excel"); return;
+        }
+        anDownloadBlob(new Blob([csvText(d.rows)], { type: "text/csv;charset=utf-8" }), `roa-delivery-${stamp}.csv`);
+        logAdmin("تصدير تقرير توصيل", "CSV", stamp); toast("نُزّل ملف CSV");
+    }
+    function renderDelivery() {
+        const body = $("#ordersBody");
+        if (!body || A.book !== "delivery") return;
+        const D = dlState();
+        if (!D.loaded || !anState().orders) {
+            body.innerHTML = D.err ? `<div class="adm-empty">${esc(D.err)} <button class="ab-mini" type="button" data-a="dl-reload">إعادة المحاولة</button></div>` : `<div class="adm-empty">جاري تحميل الشحنات...</div>`;
+            if (!D.loading && !D.err) dlLoad();
+            return;
+        }
+        const all = (anState().orders || []).filter((o) => !o.hidden);
+        const regions = Array.from(new Set(all.map(dlRegion))).sort();
+        const list = dlOrders();
+        const S = dlStats(list);
+        const nav = `<div class="chips">${[["list", "الطلبات"], ["rep", "التقارير"]].map(([k, l]) => `<button class="chip${D.sec === k ? " on" : ""}" type="button" data-a="dl-sec" data-dl-k="${k}">${l}</button>`).join("")}</div>`;
+        const filters = `<div class="dl-filters">
+            <select class="ai" data-a="dl-stage">${[["all", "كل الحالات"]].concat(Object.entries(DL_STAGES)).map(([k, l]) => `<option value="${k}"${D.stage === k ? " selected" : ""}>${l}</option>`).join("")}</select>
+            <select class="ai" data-a="dl-region"><option value="all">كل المناطق</option>${regions.map((r) => `<option value="${esc(r)}"${D.region === r ? " selected" : ""}>${esc(r)}</option>`).join("")}</select>
+            <select class="ai" data-a="dl-period">${[["7", "7 أيام"], ["30", "30 يوم"], ["90", "90 يوم"], ["all", "الكل"]].map(([k, l]) => `<option value="${k}"${D.p === k ? " selected" : ""}>${l}</option>`).join("")}</select>
+            <input class="ai" data-a="dl-q" type="search" placeholder="بحث: رقم الطلب/الاسم/الجوال" value="${esc(D.q)}"></div>`;
+        const kpi = (l, v) => `<div class="dash-k"><small>${l}</small><b>${v}</b></div>`;
+        let inner = "";
+        if (D.sec === "list") {
+            inner = `<div class="dash-kpis">${Object.keys(DL_STAGES).map((k) => kpi(DL_STAGES[k], S.by[k])).join("")}</div>
+                <div class="iv-list">${list.slice(0, 200).map((o) => {
+                    const sh = D.map[o.order_no] || {}, st = dlStage(o);
+                    return `<div class="iv-row dl-s-${st}"><div class="iv-main"><b>${esc(o.order_no)} · ${esc(o.customer_name || "")}</b><span class="iv-badge dl-b-${st}">${DL_STAGES[st]}</span></div>
+                        <div class="iv-sub"><span>${esc(dlRegion(o))}${o.wilaya ? " · " + esc(o.wilaya) : ""}</span><span>${esc(o.delivery_name || "")}</span>${sh.carrier ? `<span>🚚 ${esc(sh.carrier)}</span>` : ""}${sh.tracking_no ? `<span dir="ltr">${esc(sh.tracking_no)}</span>` : ""}</div>
+                        ${st === "failed" && sh.fail_reason ? `<small class="hot">السبب: ${esc(sh.fail_reason)}</small>` : ""}
+                        <button class="ab-mini" type="button" data-a="dl-edit" data-dl-no="${esc(o.order_no)}">تحديث الشحنة</button></div>`;
+                }).join("") || `<div class="adm-empty">لا توجد طلبات بهذه الفلاتر.</div>`}</div>${list.length > 200 ? `<small>يعرض أول 200 من ${list.length}. استخدم البحث أو التصدير.</small>` : ""}`;
+        } else {
+            const regRows = Object.keys(S.reg).sort().map((k) => { const x = S.reg[k]; const a = dlAvg(x.days); return `<li><b>${esc(k)}</b><span>${x.n} طلب · تسليم ${x.del} · تعذّر ${x.fail}</span><small>متوسط المدة: ${a ? a + " يوم" : NA}</small></li>`; }).join("");
+            const rsn = Object.keys(S.reasons).map((k) => `<li><span>${esc(k)}</span><b>${S.reasons[k]}</b></li>`).join("");
+            inner = `<div class="dash-kpis">${kpi("نجاح التسليم", S.rate === null ? NA : S.rate + "%")}${kpi("تم التسليم", S.by.delivered)}${kpi("تعذّر", S.by.failed)}${kpi("متأخرة", S.lateKnown ? S.late : NA)}${kpi("تكلفة شحن مسجّلة", S.costN ? money(S.costSum) : NA)}</div>
+                <p class="adm-note">النسبة = المسلَّم ÷ (المسلَّم + المتعذّر). «متأخرة» تُحسب فقط للطرق اللي حدّدت لها «مدة بالأيام» في إعدادات التوصيل. تكلفة الشحن تُحسب فقط للطلبات اللي سجّلتها يدوياً (${S.costN} من ${list.length}). الإيراد ≠ الربح.</p>
+                <h3>حسب المنطقة</h3><ul class="iv-rank">${regRows || `<li>${NA}</li>`}</ul>
+                <h3>أسباب تعذّر التسليم</h3><ul class="iv-rank">${rsn || `<li><span>لا توجد حالات تعذّر</span></li>`}</ul>
+                <div class="iv-actions"><button class="ab ab-ghost" type="button" data-a="dl-xlsx">⬇ Excel</button><button class="ab ab-ghost" type="button" data-a="dl-csv">⬇ CSV</button></div>`;
+        }
+        const keepQ = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.a === "dl-q";
+        body.innerHTML = `<div class="iv dl">${nav}${filters}${inner}</div>`;
+        if (keepQ) { const el = body.querySelector('[data-a="dl-q"]'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+    }
+    function openDlEdit(no) {
+        const o = (anState().orders || []).find((x) => x.order_no === no); if (!o) return;
+        const sh = dlState().map[no] || {};
+        const st = dlStage(o);
+        const w = customerWa(o, "");
+        openOrderSheet(`${offerSheetHead("🚚 " + esc(no))}<div class="af-stack">
+            <p class="adm-note">${esc(o.customer_name || "")} · ${esc(dlRegion(o))}${o.wilaya ? " · " + esc(o.wilaya) : ""}<br>العميل يشوف الحالة وشركة التوصيل ورقم التتبع والملاحظة العامة فقط بعد حفظها هنا. سبب التعذّر وتكلفة الشحن داخلية.</p>
+            <label class="af"><span>الحالة</span><select class="ai" id="dlStage">${Object.entries(DL_STAGES).map(([k, l]) => `<option value="${k}"${st === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+            <label class="af"><span>شركة التوصيل (اختياري)</span><input class="ai" id="dlCar" maxlength="80" value="${esc(sh.carrier || "")}"></label>
+            <label class="af"><span>رقم التتبع (اختياري، إن وُجد فعلاً)</span><input class="ai" id="dlTrk" maxlength="80" dir="ltr" value="${esc(sh.tracking_no || "")}"></label>
+            <label class="af"><span>سبب تعذّر التسليم (مطلوب عند «تعذّر التسليم»، داخلي)</span><input class="ai" id="dlWhy" maxlength="200" value="${esc(sh.fail_reason || "")}"></label>
+            <label class="af"><span>ملاحظة تظهر للعميل (اختياري)</span><input class="ai" id="dlNote" maxlength="200" value="${esc(sh.public_note || "")}"></label>
+            <label class="af"><span>تكلفة الشحن الفعلية عليك (اختياري، داخلية)</span><input class="ai" id="dlCost" type="number" min="0" step="0.001" inputmode="decimal" value="${sh.carrier_cost === null || sh.carrier_cost === undefined ? "" : sh.carrier_cost}"></label>
+            <button class="ab ab-primary ab-block" type="button" data-a="dl-save" data-dl-no="${esc(no)}">حفظ</button>
+            ${w ? `<small>بعد الحفظ تقدر ترسل تحديثاً للعميل يدوياً (ما يُرسل شي تلقائياً):</small><a class="ab ab-ghost ab-block" id="dlWa" target="_blank" rel="noopener" href="${esc(w)}">💬 إبلاغ العميل عبر واتساب</a>` : ""}</div>`);
+    }
+    function dlWaText(o, st, sh) {
+        const parts = { pending: "طلبك رقم " + o.order_no + " قيد التجهيز.", ready: "طلبك رقم " + o.order_no + " جاهز للشحن.", out: "طلبك رقم " + o.order_no + " خرج للتوصيل.", delivered: "تم تسليم طلبك رقم " + o.order_no + ". شكراً لك.", failed: "تعذّر تسليم طلبك رقم " + o.order_no + ". نتواصل معك لترتيب موعد جديد." };
+        return `مرحباً ${o.customer_name || ""}، ${parts[st]}${sh.carrier ? " شركة التوصيل: " + sh.carrier + "." : ""}${sh.tracking_no ? " رقم التتبع: " + sh.tracking_no + "." : ""}`;
+    }
+    async function dlClick(d) {
+        const D = dlState();
+        switch (d.a) {
+            case "dl-reload": D.err = ""; D.loaded = false; renderDelivery(); return true;
+            case "dl-sec": D.sec = d.dlK; renderDelivery(); return true;
+            case "dl-xlsx": dlExport("xlsx"); return true;
+            case "dl-csv": dlExport("csv"); return true;
+            case "dl-edit": openDlEdit(d.dlNo); return true;
+            case "dl-save": {
+                const no = d.dlNo, o = (anState().orders || []).find((x) => x.order_no === no); if (!o) return true;
+                const stage = $("#dlStage").value, why = $("#dlWhy").value.trim();
+                if (stage === "failed" && why.length < 3) { toast("اكتب سبب تعذّر التسليم"); return true; }
+                const cost = $("#dlCost").value.trim();
+                if (cost !== "" && !(Number(cost) >= 0)) { toast("تكلفة الشحن رقم صحيح"); return true; }
+                const sh = D.map[no] || {};
+                if (stage === "delivered" && sh.stage !== "delivered" && !(await askConfirm(`تأكيد تسليم الطلب ${no}؟ يتحول الطلب إلى «تم التسليم».`, "تأكيد"))) return true;
+                const { error } = await sb.rpc("shipment_update", { p_order_no: no, p_stage: stage, p_carrier: $("#dlCar").value.trim() || null, p_tracking: $("#dlTrk").value.trim() || null, p_reason: stage === "failed" ? why : null, p_public_note: $("#dlNote").value.trim() || null, p_cost: cost === "" ? null : Number(cost) });
+                if (error) { const m = String(error.message || ""); const k = Object.keys(DL_ERR).find((x) => m.includes(x)); toast(DL_ERR[k] || "تعذّر الحفظ، حاول مرة ثانية"); return true; }
+                logAdmin("تحديث شحنة", no, DL_STAGES[stage]);
+                toast("انحفظ ✓");
+                try {
+                    const r = await sb.from("shipments").select("*").eq("order_no", no).maybeSingle();
+                    if (r.data) D.map[no] = r.data;
+                    const ord = anState().orders.find((x) => x.order_no === no);
+                    if (ord) { if (stage === "delivered") ord.status = "delivered"; else if (ord.status === "delivered") ord.status = "preparing"; else if ((stage === "ready" || stage === "out") && ord.status === "new") ord.status = "preparing"; }
+                } catch { /* التحديث تم، والقائمة تتجدد عند إعادة التحميل */ }
+                const fresh = D.map[no] || {};
+                const w = customerWa(o, dlWaText(o, stage, fresh));
+                openOrderSheet(`${offerSheetHead("✅ تم تحديث " + esc(no))}<div class="af-stack"><p class="adm-note">الحالة الآن: <b>${DL_STAGES[stage]}</b>. العميل يشوفها في صفحة التتبع.</p>${w ? `<a class="ab ab-primary ab-block" target="_blank" rel="noopener" href="${esc(w)}">💬 إبلاغ العميل عبر واتساب (يدوي)</a>` : ""}<button class="ab ab-ghost ab-block" type="button" data-a="orders-sheet-close">إغلاق</button></div>`);
+                renderDelivery();
                 return true;
             }
         }

@@ -55,6 +55,7 @@
         "الظاهرة": ["عبري", "ينقل", "ضنك"],
         "الوسطى": ["هيماء", "محوت", "الدقم", "الجازر"]
     };
+    ATHR.WILAYAS = WILAYAS;
 
     const S = {
         config: ATHR.fullConfig({}),
@@ -2227,7 +2228,7 @@
                             ${delivery.length ? `<div class="choice" role="radiogroup">
                                 ${delivery.map((d) => `<label class="option">
                                     <input type="radio" name="delivery" value="${esc(d.id)}"${pickDelivery && pickDelivery.id === d.id ? " checked" : ""}>
-                                    <span><b>${esc(L(d, "name"))}</b>${L(d, "note") ? `<small>${esc(L(d, "note"))}</small>` : ""}</span>
+                                    <span><b>${esc(L(d, "name"))}</b>${L(d, "note") ? `<small>${esc(L(d, "note"))}</small>` : ""}${d.eta ? `<small>${esc(t("المدة المتوقعة: {eta}", { eta: d.eta }))}</small>` : ""}</span>
                                     <span class="opt-price" data-ship-price="${esc(d.id)}"></span>
                                 </label>`).join("")}
                             </div>` : `<p class="err">${esc(t("التوصيل إلى {country} غير متاح حاليًا. تواصل معنا عبر واتساب.", { country: L(c, "name") }))}</p>`}
@@ -2943,7 +2944,8 @@
     // خدمة العملاء: تتبع الطلب، الدعم، الاستبدال
     // الحالات المعروضة هي حالات الطلب الفعلية في لوحة التحكم فقط (جديد / جاري التجهيز / تم التسليم)
     // =====================================================
-    const TRACK_STEPS = [["new", "تم استلام الطلب"], ["preparing", "قيد التجهيز"], ["delivered", "تم التسليم"]];
+    const TRACK_STEPS = [["new", "تم استلام الطلب"], ["preparing", "قيد التجهيز"], ["ready", "جاهز للشحن"], ["out", "خرج للتوصيل"], ["delivered", "تم التسليم"]];
+    const STAGE_LABEL = { pending: "قيد التجهيز", ready: "جاهز للشحن", out: "خرج للتوصيل", delivered: "تم التسليم", failed: "تعذّر التسليم" };
     const TICKET_TYPES = { inquiry: "استفسار", issue: "مشكلة في الطلب", exchange: "طلب استبدال", return: "طلب استرجاع", feedback: "ملاحظات عن تجربة الشراء والتوصيل" };
     const TICKET_STATUS = { new: "تم الاستلام", in_progress: "قيد المعالجة", resolved: "تمت المعالجة", closed: "مغلقة" };
     const fmtDate = (x) => { try { return new Date(x).toLocaleDateString("ar-OM-u-nu-latn", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Muscat" }); } catch { return ""; } };
@@ -2997,11 +2999,21 @@
                 if (!o) {
                     out.innerHTML = `<div class="panel"><p>${esc(t("ما لقينا طلب بهذه البيانات. تأكد من رقم الطلب والجوال، أو تواصل معنا."))}</p>${supportWaLink(`مرحباً، أبي أستفسر عن طلب رقم ${no}`) ? `<a class="btn btn-wa btn-block" target="_blank" rel="noopener" href="${esc(supportWaLink(`مرحباً، أبي أستفسر عن طلب رقم ${no}`))}">${V.waIcon()}${esc(t("تواصل عبر واتساب"))}</a>` : ""}</div>`;
                 } else {
-                    const idx = Math.max(0, TRACK_STEPS.findIndex(([k]) => k === o.status));
-                    const known = TRACK_STEPS.some(([k]) => k === o.status);
+                    const sh = o.shipment || null;
+                    const known = ["new", "preparing", "delivered"].includes(o.status);
+                    let idx = o.status === "delivered" ? 4 : o.status === "preparing" ? 1 : 0;
+                    if (sh) idx = sh.stage === "delivered" ? 4 : sh.stage === "out" || sh.stage === "failed" ? 3 : sh.stage === "ready" ? 2 : Math.max(idx, o.status === "new" ? 0 : 1);
+                    const failed = sh && sh.stage === "failed";
+                    const shipBox = sh ? `<div class="trk-ship">
+                            ${sh.carrier ? `<div class="row"><span>${esc(t("شركة التوصيل"))}</span><b>${esc(sh.carrier)}</b></div>` : ""}
+                            ${sh.tracking_no ? `<div class="row"><span>${esc(t("رقم التتبع"))}</span><b dir="ltr">${esc(sh.tracking_no)}</b></div>` : ""}
+                            ${failed ? `<p class="err">${esc(t("تعذّر التسليم"))}${sh.public_note ? `: ${esc(sh.public_note)}` : ""}. ${esc(t("تواصل معنا لترتيب موعد جديد."))}</p>` : sh.public_note ? `<p class="muted">${esc(sh.public_note)}</p>` : ""}
+                            ${(sh.history || []).length ? `<ul class="trk-hist">${sh.history.map((h) => `<li><span>${esc(t(STAGE_LABEL[h.stage] || h.stage))}</span><small>${esc(fmtDate(h.at))}</small></li>`).join("")}</ul>` : ""}
+                        </div>` : "";
                     out.innerHTML = `<div class="panel trk-card">
                         <div class="trk-head"><div><span class="muted">${esc(t("رقم الطلب"))}</span><b class="order-no">${esc(o.order_no)}</b></div><span class="muted">${esc(fmtDate(o.created_at))}</span></div>
-                        ${known ? `<ol class="trk-steps">${TRACK_STEPS.map(([k, label], i) => `<li class="${i < idx ? "done" : i === idx ? "now" : ""}"><span class="dot"></span><span>${esc(t(label))}</span></li>`).join("")}</ol>` : `<p>${esc(t("حالة الطلب غير متاحة حالياً. تواصل معنا للتأكد."))}</p>`}
+                        ${known ? `<ol class="trk-steps">${TRACK_STEPS.map(([k, label], i) => `<li class="${i < idx ? "done" : i === idx ? "now" : ""}${failed && i === idx ? " bad" : ""}"><span class="dot"></span><span>${esc(t(failed && i === idx ? "تعذّر التسليم" : label))}</span></li>`).join("")}</ol>` : `<p>${esc(t("حالة الطلب غير متاحة حالياً. تواصل معنا للتأكد."))}</p>`}
+                        ${shipBox}
                         <div class="rows">${(o.items || []).map((it) => `<div class="row"><span>${esc(it.name)} × ${Number(it.qty) || 1}</span></div>`).join("")}
                             <div class="row"><span>${esc(t("الإجمالي"))}</span><b>${money(o.total)}</b></div>
                             ${o.delivery_name ? `<div class="row"><span>${esc(t("التوصيل"))}</span><span>${esc(o.delivery_name)}</span></div>` : ""}

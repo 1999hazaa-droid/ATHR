@@ -1459,3 +1459,10 @@ html.theme-dark .wa .link-mini { color: #F1B7C0; }
 .iv-rank li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;border-bottom:1px dashed rgba(127,127,127,.3);padding:6px 0}
 .iv-rank li small{grid-column:1/-1;opacity:.75}
 .iv-pi{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0}
+
+/* التوصيل */
+.dl-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.dl-filters .ai{min-width:0;width:100%}
+.dl h3{margin:6px 0 0;font-size:15px}
+.iv-row.dl-s-failed{border-inline-start:4px solid #c0392b}.iv-row.dl-s-out{border-inline-start:4px solid #2a6fd6}.iv-row.dl-s-delivered{border-inline-start:4px solid #2e8b57}
+.iv-badge.dl-b-delivered{background:#cfe9d6;color:#1d5a33}.iv-badge.dl-b-failed{background:#f3c9c4;color:#7a1f14}.iv-badge.dl-b-out{background:#cfe0f6;color:#173f78}.iv-badge.dl-b-ready{background:#f6e3a1;color:#5a4300}
