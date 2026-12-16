@@ -514,7 +514,13 @@
 
     // عروض الطقم في صفحة المنتج
     V.bundleOffers = function (v, p) {
-        return V.validBundles(v).filter((b) => b.a === p.id || b.b === p.id).map((b) => {
+        const seen = new Set();
+        return V.validBundles(v).filter((b) => b.a === p.id || b.b === p.id).filter((b) => {
+            const o = v.byId.get(b.a === p.id ? b.b : b.a);
+            if (!o || o.is_available === false || seen.has(V.label(v, o))) return false;
+            seen.add(V.label(v, o));
+            return true;
+        }).map((b) => {
             const a = v.byId.get(b.a);
             const other = v.byId.get(b.b);
             const show = b.a === p.id ? other : a;
@@ -1605,7 +1611,7 @@
                 ${wa ? `<button class="btn btn-wa" type="button" data-wa-product="${esc(p.id)}">${V.waIcon()}${esc(t("اطلب عبر واتساب"))}</button>` : ""}
             </div>` : ""}
             ${cfg.sales.gift_enabled && cfg.sales.gift_button ? `${V.giftCta(v, { attrs: `data-gift-now="${esc(p.id)}"`, title: ct(v, "gift.cta_title") || t("أرسله هدية") })}
-            <ul class="gift-feats">${(cfg.sales.gift_card !== false ? [t("بطاقة إهداء رقمية برسالتك")] : []).concat([t("بدون ذكر السعر"), t("نوصلها لمن تحب")]).map((x) => `<li>${ICON.check}${esc(x)}</li>`).join("")}</ul>` : ""}
+` : ""}
         </div>`;
     };
 
@@ -1625,6 +1631,36 @@
         </section>`;
     };
 
+    // معلومات المنتج: وصف + توصيل + دفع + استبدال في أقسام قابلة للطي، مع سطر توصيل واحد ظاهر دائماً
+    V.pdpInfo = function (v, p, desc) {
+        const cfg = v.cfg;
+        const c = ATHR.country(cfg, v.country);
+        const methods = ATHR.deliveriesFor(cfg, c.code);
+        const pays = ATHR.paymentsFor(cfg, c.code);
+        const multi = ATHR.countries(cfg).filter((x) => x.enabled).length > 1;
+        const free = cfg.order.free_enabled && Number(cfg.order.free_min) > 0 && ATHR.freeAppliesTo(cfg, c.code);
+        const sum = methods.length
+            ? methods.map((d) => `${L(d, "name")} <b>${esc(V.deliveryPriceLabel(v, d))}</b>`).join(" · ")
+            : esc(t("غير متاح حاليًا، تواصل معنا عبر واتساب."));
+        const rows = methods.map((d) => {
+            let price = V.deliveryPriceLabel(v, d);
+            if (d.pricing === "per_kg" && p) {
+                const s = ATHR.shippingFor(d, [{ product: p, qty: 1 }], cfg);
+                price = t("{price} لكل كيلو (هذا المنتج {cost})", { price: money(v, d.price), cost: money(v, s.cost) });
+            }
+            return `<span>${esc(L(d, "name"))}: <b>${esc(price)}</b>${d.eta ? ` <small class="muted">· ${esc(t("المدة المتوقعة: {eta}", { eta: d.eta }))}</small>` : ""}</span>`;
+        });
+        const ret = V.returnsLines(v);
+        const sec = (title, body, open) => `<details class="acc"${open ? " open" : ""}><summary>${esc(title)}${ICON.chevron}</summary><div class="acc-body">${body}</div></details>`;
+        const out = [];
+        if (desc) out.push(sec(t("وصف المنتج"), V.descHTML(desc), true));
+        out.push(sec(t("التوصيل إلى {flag} {country}", { flag: c.flag, country: V.countryName(c) }),
+            `${rows.join("")}${free ? `<span class="ok">${esc(V.freeShort(v))}</span>` : ""}${multi ? `<button class="link-btn" type="button" data-open-currency>${esc(t("لست في {country}؟ غيّر الدولة", { country: V.countryName(c) }))}</button>` : ""}`));
+        if (pays.length) out.push(sec(t("الدفع"), `<span>${esc(pays.map((x) => V.payLabel(v, x)).join(sep()))}</span>`));
+        if (ret.length) out.push(sec(t("الاستبدال والاسترجاع"), ret.map((x) => `<span>${esc(x)}</span>`).join("")));
+        return `<p class="ship-sum">${ICON.truck}<span>${sum}${free ? ` · <em>${esc(V.freeShort(v))}</em>` : ""}</span></p><div class="accs">${out.join("")}</div>`;
+    };
+
     V.product = function (v, p) {
         const cfg = v.cfg;
         const cat = V.catOf(v, p);
@@ -1639,7 +1675,6 @@
                 <div class="pdp">
                     <div class="gallery" id="gallery">${V.galleryStage(v, p)}</div>
                     <div class="pdp-info">
-                        ${V.pdpPerks(v, p)}
                         <div class="pdp-title"><h1>${esc(V.pname(p))}</h1>${V.favBtn(v, p)}</div>
                         ${stats ? `<a class="pdp-rate" href="#reviews">${V.stars(stats.avg)}<span>${stats.avg.toFixed(1)} · ${esc(V.reviewCount(stats.count))}</span></a>` : ""}
                         ${V.pdpPrice(v, p)}
@@ -1649,8 +1684,7 @@
                         ${V.buyBox(v, p)}
                         ${p.is_available === false ? "" : V.volumeTeaser(v)}
                         ${V.bundleOffers(v, p)}
-                        ${desc ? V.descHTML(desc) : ""}
-                        ${V.deliveryBox(v, p)}
+                        ${V.pdpInfo(v, p, desc)}
                         ${p.video_url && ATHR.isUrl(p.video_url) ? `<div class="pdp-details">
                             <a class="btn btn-ghost btn-sm" href="${esc(p.video_url)}" target="_blank" rel="noopener">▶ ${esc(t("شاهد فيديو المنتج"))}</a>
                         </div>` : ""}
