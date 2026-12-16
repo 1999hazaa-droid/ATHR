@@ -4751,6 +4751,7 @@
         if (d.a && /^dl-/.test(d.a) && await dlClick(d)) return;
         if (d.a && /^py-/.test(d.a) && await pyClick(d)) return;
         if (d.a && /^se-/.test(d.a) && await seClick(d)) return;
+        if (d.a && /^pd-/.test(d.a) && await pdClick(d)) return;
         if (d.a && /^mk-/.test(d.a) && await mktClick(d)) return;
         if (d.a && /^(offer|cust)-/.test(d.a) && await customersClick(d)) return;
         if (d.custKind) {
@@ -5709,7 +5710,7 @@
 
     function renderBook() {
         const pending = A.reviews.filter((r) => r.status === "pending").length;
-        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["ads", "📢 الإعلانات"], ["delivery", "🚚 التوصيل"], ["pay", "💳 المدفوعات"], ["season", "🗓️ المواسم"], ["inventory", "📦 المخزون"], ["support", `🎧 خدمة العملاء${((A.sp && A.sp.rows) || []).filter((x) => x.status === "new").length ? ` (${A.sp.rows.filter((x) => x.status === "new").length})` : ""}`], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
+        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["ads", "📢 الإعلانات"], ["delivery", "🚚 التوصيل"], ["pay", "💳 المدفوعات"], ["season", "🗓️ المواسم"], ["pdx", "🧠 تحليل المنتجات"], ["inventory", "📦 المخزون"], ["support", `🎧 خدمة العملاء${((A.sp && A.sp.rows) || []).filter((x) => x.status === "new").length ? ` (${A.sp.rows.filter((x) => x.status === "new").length})` : ""}`], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
         root().innerHTML = `
             <div class="adm-shell">
                 <header class="adm-top">
@@ -5763,6 +5764,7 @@
         else if (A.book === "delivery") renderDelivery();
         else if (A.book === "pay") renderPayments();
         else if (A.book === "season") renderSeason();
+        else if (A.book === "pdx") renderProdAnalysis();
         else if (A.book === "customers") renderCustomers();
         else if (["carts", "camp", "tpl", "mkt"].includes(A.book)) mkRender(A.book);
         else renderOrdersList();
@@ -8002,6 +8004,188 @@
         if (t && t.classList && (t.classList.contains("sePr") || t.id === "seD") && $("#seEst")) { const row = seReadForm(); $("#seEst").innerHTML = seEstHtml(seEstimate(row), row); }
     });
     document.addEventListener("change", (e) => { const t = e.target; if (t && t.classList && t.classList.contains("sePr") && $("#seEst")) { const row = seReadForm(); $("#seEst").innerHTML = seEstHtml(seEstimate(row), row); } });
+
+    // =====================================================
+    //  🧠 تحليل المنتجات والتوصيات
+    //  كل رقم هنا من بيانات المتجر الفعلية فقط. المشاهدات لكل منتج تُسجَّل من بداية تفعيل هذه الميزة (قبلها غير متوفرة).
+    //  التوصيات «تقديرية» وكل واحدة تذكر سببها والبيانات اللي بُنيت عليها، ولا شي منها يُطبَّق تلقائياً.
+    // =====================================================
+    const PD_MIN_VIEWS = 30;
+    const PD_MIN_ORDERS = 30;
+    function pdState() {
+        if (!A.pd) A.pd = { sec: "rank", sort: "units", p: "30", mt: 20, prods: [], cats: [], media: {}, favs: {}, hits: [], lvl: {}, loaded: false, loading: false, err: "", q: "" };
+        return A.pd;
+    }
+    async function pdLoad() {
+        const D = pdState();
+        if (D.loading) return;
+        D.loading = true; D.err = "";
+        try {
+            const [pr, ct, md, fv, cf] = await Promise.all([
+                sb.from("products").select("id,name,color_id,category_id,price,stock,is_available,is_visible,description,created_at").order("sort_order", { ascending: true }).limit(1000),
+                sb.from("categories").select("id,name").limit(200), sb.from("product_media").select("product_id").limit(5000),
+                sb.from("product_stats").select("product_id,favs").limit(5000), sb.from("inventory_cfg").select("product_id,reorder_level")
+            ]);
+            [pr, ct, md, fv, cf].forEach((x) => { if (x.error) throw x.error; });
+            D.prods = pr.data || []; D.cats = ct.data || [];
+            D.media = {}; (md.data || []).forEach((r) => { D.media[r.product_id] = (D.media[r.product_id] || 0) + 1; });
+            D.favs = {}; (fv.data || []).forEach((r) => { D.favs[r.product_id] = r.favs; });
+            D.lvl = {}; (cf.data || []).forEach((r) => { D.lvl[r.product_id] = r.reorder_level; });
+            const h = await anPaged(() => sb.from("product_hits_daily").select("day,product_id,kind,n").order("day", { ascending: false }), 1000, 30);
+            D.hits = h.rows;
+            await loadCosts();
+            if (!anState().orders) await anLoad();
+            D.loaded = true;
+        } catch { D.err = "تعذّر تحميل بيانات المنتجات، تأكد من الاتصال."; }
+        D.loading = false;
+        if (A.view === "orders" && A.book === "pdx") renderProdAnalysis();
+    }
+    function pdRange() {
+        const D = pdState(), today = muscatDay();
+        if (D.p === "all") return { from: "0000-01-01", to: today, pf: null, pt: null, len: null };
+        const len = Number(D.p) || 30, from = dayAdd(today, -(len - 1));
+        return { from, to: today, pf: dayAdd(from, -len), pt: dayAdd(from, -1), len };
+    }
+    function pdCompute() {
+        const D = pdState(), R = pdRange(), M = {}, orders = (anState().orders || []).filter((o) => !o.hidden);
+        const slot = (id) => M[id] || (M[id] = { u: 0, rev: 0, o: 0, pu: 0, cost: 0, costMiss: false, views: 0, adds: 0 });
+        let nOrders = 0;
+        orders.forEach((o) => {
+            const d = pyDay(o.ordered_at || o.created_at, "day");
+            const cur = d >= R.from && d <= R.to, prev = R.pf && d >= R.pf && d <= R.pt;
+            if (cur) nOrders++;
+            (o.items || []).forEach((it) => {
+                if (!it.id) return;
+                const x = slot(it.id), q = Number(it.qty) || 0;
+                if (cur) { x.u += q; x.rev += Number(it.total) || q * (Number(it.price) || 0); x.o++; const c = ivCost(it.id); if (c === null) x.costMiss = true; else x.cost += c * q; }
+                else if (prev) x.pu += q;
+            });
+        });
+        D.hits.forEach((h) => { if (h.day >= R.from && h.day <= R.to) { const x = slot(h.product_id); if (h.kind === "view") x.views += h.n; else x.adds += h.n; } });
+        const hitsStart = D.hits.length ? D.hits.reduce((m, h) => (h.day < m ? h.day : m), "9999") : null;
+        return { M, nOrders, R, hitsStart, orders };
+    }
+    const pdName = (p) => { try { return ATHR.productLabel(p, cfg()); } catch { return p.name; } };
+    const pdCat = (id) => { const c = pdState().cats.find((x) => x.id === id); return c ? c.name : "بدون تصنيف"; };
+    function pdLvl(p) { const v = pdState().lvl[p.id]; return v === null || v === undefined ? Number(cfg().sales.low_stock) || 0 : Number(v); }
+    function pdRows(C) {
+        const D = pdState();
+        return D.prods.filter((p) => p.is_visible !== false).map((p) => {
+            const m = C.M[p.id] || { u: 0, rev: 0, o: 0, pu: 0, cost: 0, costMiss: false, views: 0, adds: 0 };
+            const cost = ivCost(p.id);
+            return { p, name: pdName(p), cat: pdCat(p.category_id), u: m.u, rev: r3(m.rev), o: m.o, pu: m.pu, views: m.views, adds: m.adds, cost, profit: m.u > 0 && !m.costMiss ? r3(m.rev - m.cost) : null, margin: cost !== null && Number(p.price) > 0 ? Math.round(((Number(p.price) - cost) / Number(p.price)) * 100) : null, conv: m.views >= PD_MIN_VIEWS ? Math.round((m.o / m.views) * 1000) / 10 : null };
+        });
+    }
+    function pdPairs(C) {
+        const pairs = {}, D = pdState(), R = C.R;
+        C.orders.forEach((o) => {
+            const d = pyDay(o.ordered_at || o.created_at, "day"); if (d < R.from || d > R.to) return;
+            const ids = Array.from(new Set((o.items || []).map((i) => i.id).filter(Boolean))).sort();
+            for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const k = ids[i] + "|" + ids[j]; pairs[k] = (pairs[k] || 0) + 1; }
+        });
+        return Object.entries(pairs).map(([k, n]) => { const [a, b] = k.split("|"); return { a: D.prods.find((p) => p.id === a), b: D.prods.find((p) => p.id === b), n }; })
+            .filter((x) => x.a && x.b && x.a.is_visible !== false && x.b.is_visible !== false).sort((x, y) => y.n - x.n);
+    }
+    function pdRecs(C, rows) {
+        const D = pdState(), recs = [], days = C.R.len, sample = C.nOrders;
+        const add = (kind, title, who, why, data) => recs.push({ kind, title, who, why, data });
+        rows.forEach((r) => {
+            const p = r.p, stock = p.stock, tracked = stock !== null && stock !== undefined;
+            if ((r.u > 0 || D.favs[p.id] > 0 || r.views >= PD_MIN_VIEWS) && !D.media[p.id]) add("est", "يحتاج صور أفضل", r.name, "له طلب أو اهتمام وما عنده إلا صورة رئيسية واحدة (بدون زوايا إضافية).", `مبيع في الفترة: ${r.u} · مفضلة: ${D.favs[p.id] || 0} · مشاهدات: ${r.views || "غير متوفر"}`);
+            if (!String(p.description || "").trim()) add("act", "يحتاج وصفاً", r.name, "ما عنده وصف في المتجر.", `طول الوصف: 0${r.u ? ` · مبيع ${r.u}` : ""}`);
+            if (r.u > 0 && tracked && stock <= pdLvl(p)) add("act", "مبيعات جيدة وكميته قربت تخلص", r.name, "بيع في الفترة وكميته الحالية عند حد التنبيه أو أقل.", `مبيع ${r.u} · المتبقي ${stock} · حد التنبيه ${pdLvl(p)}`);
+            if (r.u >= 2 && !tracked) add("est", "فعّل متابعة المخزون", r.name, "حقق مبيعات لكن كميته غير متابعة، فما يظهر تنبيه قرب النفاد.", `مبيع ${r.u}`);
+            if (r.u > 0 && tracked && days) { const v = r.u / days, left = v > 0 ? Math.floor(stock / v) : null; if (left !== null && left <= 14) add("est", "قد ينفد قريباً (تقدير)", r.name, "تقدير بسيط من متوسط مبيعات الفترة، وليس توقعاً مؤكداً.", `مبيع ${r.u} خلال ${days} يوم · المتبقي ${stock} ≈ ${left} يوم إذا استمر نفس المعدل`); }
+            if (r.views >= PD_MIN_VIEWS && r.o === 0) add("est", "زيارات كثيرة ومبيعات صفر", r.name, "عدد المشاهدات يكفي للحكم (30 فأكثر) وما حصل أي طلب.", `مشاهدات ${r.views} · إضافات للسلة ${r.adds} · طلبات 0`);
+            else if (r.conv !== null && r.conv < 2) add("est", "زيارات لكن معدل شراء منخفض", r.name, "نسبة الطلبات للمشاهدات أقل من 2% (عتبة إرشادية).", `مشاهدات ${r.views} · طلبات ${r.o} · تحويل ${r.conv}%`);
+            if (r.u === 0 && p.is_available !== false && days && new Date(p.created_at).getTime() < Date.now() - days * 864e5) add("act", "بدون مبيعات خلال الفترة", r.name, "موجود في المتجر قبل بداية الفترة وما اتباع منه شي.", `الفترة: ${days} يوم · مفضلة: ${D.favs[p.id] || 0}`);
+            if (r.cost === null && (r.u > 0 || r.views >= PD_MIN_VIEWS)) add("act", "سجّل تكلفته", r.name, "له مبيعات أو اهتمام لكن بدون تكلفة، فما ينحسب هامشه.", `مبيع ${r.u}`);
+            if (r.margin !== null && r.margin < D.mt) add("est", "راجع تكلفته وهامشه", r.name, `هامشه أقل من ${D.mt}% (العتبة تعدلها من الحقل بالأعلى).`, `السعر ${money(p.price)} · التكلفة ${money(r.cost)} · الهامش ${r.margin}%`);
+        });
+        pdPairs(C).filter((x) => x.n >= 2).slice(0, 5).forEach((x) => add("est", "مناسبان لباقة مشتركة", `${pdName(x.a)} + ${pdName(x.b)}`, "اشتراهما عملاء معاً في طلب واحد أكثر من مرة.", `عدد الطلبات المشتركة: ${x.n}`));
+        const cats = pdCats(C, rows);
+        cats.filter((c) => c.n <= 3 && c.u > 0 && sample >= PD_MIN_ORDERS).slice(0, 3).forEach((c) => add("est", "فئة لديها فرصة للنمو", c.name, "مبيعات الفئة بدأت وعدد منتجاتها قليل.", `منتجات ${c.n} · وحدات مباعة ${c.u} · إيراد ${money(c.rev)}`));
+        return recs;
+    }
+    function pdCats(C, rows) {
+        const m = {};
+        rows.forEach((r) => { const x = m[r.cat] || (m[r.cat] = { name: r.cat, n: 0, u: 0, rev: 0, pu: 0 }); x.n++; x.u += r.u; x.rev += r.rev; x.pu += r.pu; });
+        return Object.values(m).sort((a, b) => b.rev - a.rev);
+    }
+    function pdColors(rows) {
+        const m = {};
+        rows.forEach((r) => { const c = (cfg().colors || []).find((x) => x.id === r.p.color_id); const k = c ? c.name : "بدون لون"; m[k] = (m[k] || 0) + r.u; });
+        return Object.entries(m).sort((a, b) => b[1] - a[1]);
+    }
+    function pdExport() {
+        const C = pdCompute(), rows = pdRows(C), recs = pdRecs(C, rows), stamp = muscatDay();
+        const rank = [["المنتج", "التصنيف", "وحدات مباعة", "إيراد", "عدد الطلبات", "وحدات الفترة السابقة", "مشاهدات", "إضافات للسلة", "تحويل %", "تكلفة", "هامش %", "ربح فعلي"]].concat(rows.sort((a, b) => b.u - a.u).map((r) => [r.name, r.cat, r.u, r.rev, r.o, C.R.pf ? r.pu : "غير متوفر", r.views || "غير متوفر", r.adds || "غير متوفر", r.conv === null ? "غير متوفر" : r.conv, r.cost === null ? "غير متوفر" : r.cost, r.margin === null ? "غير متوفر" : r.margin, r.profit === null ? "غير متوفر" : r.profit]));
+        const rec = [["التوصية", "المنتج/الفئة", "النوع", "سبب ظهورها", "البيانات"]].concat(recs.map((x) => [x.title, x.who, x.kind === "act" ? "حقيقة من البيانات" : "تقدير", x.why, x.data]));
+        const cat = [["الفئة", "عدد المنتجات", "وحدات", "إيراد"]].concat(pdCats(C, rows).map((c) => [c.name, c.n, c.u, r3(c.rev)]));
+        const pr = [["المنتج الأول", "المنتج الثاني", "عدد الطلبات المشتركة"]].concat(pdPairs(C).map((x) => [pdName(x.a), pdName(x.b), x.n]));
+        XL.download(XL.workbook([{ name: "ترتيب المنتجات", rows: rank, widths: [34, 18, 12, 12, 12, 16, 12, 14, 10, 10, 10, 12] }, { name: "التوصيات", rows: rec, widths: [30, 34, 16, 50, 50] }, { name: "الفئات", rows: cat, widths: [24, 12, 10, 12] }, { name: "أزواج الشراء", rows: pr, widths: [34, 34, 14] }]), `roa-product-analysis-${stamp}.xlsx`);
+        logAdmin("تصدير تحليل المنتجات", "Excel", stamp); toast("نُزّل ملف Excel");
+    }
+    function renderProdAnalysis() {
+        const body = $("#ordersBody");
+        if (!body || A.book !== "pdx") return;
+        const D = pdState();
+        if (!D.loaded || !anState().orders) {
+            body.innerHTML = D.err ? `<div class="adm-empty">${esc(D.err)} <button class="ab-mini" type="button" data-a="pd-reload">إعادة المحاولة</button></div>` : `<div class="adm-empty">جاري تحميل تحليل المنتجات...</div>`;
+            if (!D.loading && !D.err) pdLoad();
+            return;
+        }
+        const C = pdCompute(), rows = pdRows(C), kpi = (l, v) => `<div class="dash-k"><small>${l}</small><b>${v}</b></div>`;
+        const nav = `<div class="chips">${[["rank", "الترتيب"], ["rec", "التوصيات"], ["cat", "الفئات والألوان"], ["pair", "أزواج الشراء"]].map(([k, l]) => `<button class="chip${D.sec === k ? " on" : ""}" type="button" data-a="pd-sec" data-pd-k="${k}">${l}</button>`).join("")}</div>`;
+        const per = `<select class="ai" data-a="pd-period">${[["7", "7 أيام"], ["30", "30 يوم"], ["90", "90 يوم"], ["365", "سنة"], ["all", "الكل"]].map(([k, l]) => `<option value="${k}"${D.p === k ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+        const small = C.nOrders < PD_MIN_ORDERS ? `<p class="adm-note hot">عينة صغيرة: ${C.nOrders} طلب فقط في هذي الفترة (نحتاج ${PD_MIN_ORDERS} فأكثر لاستنتاجات أوثق). اعتبر كل الترتيبات والتوصيات إرشادية.</p>` : "";
+        const hitNote = `<p class="adm-note">مشاهدات المنتجات: ${C.hitsStart ? `تُسجَّل من ${esc(C.hitsStart)}` : "بدأ تسجيلها الآن، ولا توجد بيانات بعد"}. قبل هذا التاريخ تظهر «غير متوفر». لا تحسب زياراتك أنت.</p>`;
+        let inner = "";
+        if (D.sec === "rank") {
+            const sorts = [["units", "الأكثر مبيعاً"], ["rev", "الإيراد"], ["profit", "الربح (عند توفر التكلفة)"], ["low", "الأقل مبيعاً"]];
+            const sorted = rows.slice().sort((a, b) => D.sort === "rev" ? b.rev - a.rev : D.sort === "profit" ? (b.profit === null) - (a.profit === null) || (b.profit || 0) - (a.profit || 0) : D.sort === "low" ? a.u - b.u : b.u - a.u).filter((r) => !D.q || r.name.toLowerCase().includes(D.q.toLowerCase()));
+            const tot = rows.reduce((s, r) => ({ u: s.u + r.u, rev: s.rev + r.rev }), { u: 0, rev: 0 });
+            inner = `<div class="dl-filters">${per}<select class="ai" data-a="pd-sort">${sorts.map(([k, l]) => `<option value="${k}"${D.sort === k ? " selected" : ""}>${l}</option>`).join("")}</select><input class="ai" data-a="pd-q" type="search" placeholder="بحث" value="${esc(D.q)}"></div>
+                <div class="dash-kpis">${kpi("وحدات مباعة", tot.u)}${kpi("إيراد (وليس ربحاً)", money(r3(tot.rev)))}${kpi("طلبات", C.nOrders)}</div>
+                <div class="iv-list">${sorted.slice(0, 150).map((r) => `<div class="iv-row"><div class="iv-main"><b>${esc(r.name)}</b><small>${esc(r.cat)}</small></div>
+                    <div class="iv-sub"><span>مباع: <b>${r.u}</b>${C.R.pf ? ` (قبلها ${r.pu})` : ""}</span><span>إيراد: ${money(r.rev)}</span><span>ربح: ${r.profit === null ? NA : money(r.profit)}</span><span>هامش: ${r.margin === null ? NA : r.margin + "%"}</span></div>
+                    <div class="iv-sub"><span>مشاهدات: ${r.views || NA}</span><span>إضافة للسلة: ${r.adds || NA}</span><span>تحويل: ${r.conv === null ? NA : r.conv + "%"}</span></div></div>`).join("")}</div>${hitNote}${small}`;
+        } else if (D.sec === "rec") {
+            const recs = pdRecs(C, rows);
+            inner = `<div class="dl-filters">${per}<label class="af"><span>عتبة الهامش المنخفض %</span><input class="ai" data-a="pd-mt" type="number" min="0" max="100" value="${D.mt}"></label></div>${small}
+                <p class="adm-note">«حقيقة» = مبنية مباشرة على بيانات سُجّلت. «تقدير» = استنتاج من البيانات يحتاج حكمك. ما فيه توصية تُطبَّق تلقائياً، وأنت تقرر الأسعار والمخزون والمنتجات.</p>
+                <div class="iv-list">${recs.slice(0, 200).map((x) => `<div class="iv-row"><div class="iv-main"><b>${esc(x.title)}</b><span class="iv-badge ${x.kind === "act" ? "s-ok" : "s-low"}">${x.kind === "act" ? "حقيقة" : "تقدير"}</span></div><div>${esc(x.who)}</div><small>السبب: ${esc(x.why)}</small><small>البيانات: ${esc(x.data)}</small></div>`).join("") || `<div class="adm-empty">لا توجد توصيات من البيانات الحالية.</div>`}</div>
+                <div class="iv-actions"><button class="ab ab-ghost" type="button" data-a="pd-xlsx">⬇ Excel</button></div>${hitNote}`;
+        } else if (D.sec === "cat") {
+            const cats = pdCats(C, rows), colors = pdColors(rows);
+            inner = `<div class="dl-filters">${per}</div>${small}<h3>الفئات</h3><ul class="iv-rank">${cats.map((c) => `<li><b>${esc(c.name)}</b><span>${c.u} وحدة · ${money(r3(c.rev))}</span><small>${c.n} منتج${C.R.pf ? ` · الفترة السابقة: ${c.pu} وحدة` : ""}</small></li>`).join("")}</ul>
+                <h3>الطلب على الألوان (وحدات)</h3><ul class="iv-rank">${colors.map(([n, u]) => `<li><b>${esc(n)}</b><span>${u}</span></li>`).join("")}</ul>
+                <p class="adm-note">الأحجام والخيارات الأخرى: ${NA} (المتجر يسجّل اللون فقط). اقتراح منتجات جديدة يحتاج عينة أكبر، فما أقترح منتجاً من ${C.nOrders} طلب فقط.</p>`;
+        } else {
+            const pairs = pdPairs(C);
+            inner = `<div class="dl-filters">${per}</div>${small}<p class="adm-note">منتجان في نفس الطلب (من سجل الطلبات الحقيقي، للمنتجات الظاهرة فقط). الاقتراح داخل صفحة المنتج والسلة ما فعّلته لأن العينة صغيرة، لكن عندك أصلاً اقتراح «أكمل الطقم».</p>
+                <ul class="iv-rank">${pairs.slice(0, 40).map((x) => `<li><b>${esc(pdName(x.a))} + ${esc(pdName(x.b))}</b><span>${x.n} طلب</span></li>`).join("") || `<li><span>لا توجد طلبات فيها أكثر من منتج في هذي الفترة (${NA})</span></li>`}</ul>`;
+        }
+        const keepQ = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.a === "pd-q";
+        body.innerHTML = `<div class="iv dl">${nav}${inner}</div>`;
+        if (keepQ) { const el = body.querySelector('[data-a="pd-q"]'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+    }
+    async function pdClick(d) {
+        const D = pdState();
+        switch (d.a) {
+            case "pd-reload": D.err = ""; D.loaded = false; renderProdAnalysis(); return true;
+            case "pd-sec": D.sec = d.pdK; renderProdAnalysis(); return true;
+            case "pd-xlsx": pdExport(); return true;
+        }
+        return false;
+    }
+    document.addEventListener("input", (e) => { const t = e.target; if (t && t.dataset && t.dataset.a === "pd-q") { pdState().q = t.value; renderProdAnalysis(); } if (t && t.dataset && t.dataset.a === "pd-mt") { const v = Number(t.value); if (v >= 0 && v <= 100) { pdState().mt = v; } } });
+    document.addEventListener("change", (e) => {
+        const t = e.target, a = t && t.dataset && t.dataset.a;
+        if (!/^pd-(period|sort|mt)$/.test(a || "")) return;
+        const D = pdState(); if (a === "pd-period") D.p = t.value; else if (a === "pd-sort") D.sort = t.value; else { const v = Number(t.value); if (v >= 0 && v <= 100) D.mt = v; }
+        renderProdAnalysis();
+    });
 
     // =====================================================
     //  📦 المخزون والمشتريات

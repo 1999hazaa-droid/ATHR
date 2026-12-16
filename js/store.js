@@ -210,6 +210,17 @@
         } catch { /* ignore */ }
     }
 
+    // مشاهدة/إضافة لكل منتج (عدّاد يومي بدون أي بيانات شخصية)، مرة لكل منتج في الجلسة، ولا يعمل على جهاز المالك أو معاينة المتجر
+    function productHit(kind, id) {
+        try {
+            if (!id || trackingOff()) return;
+            const key = `athr_ph_${kind}_${id}`;
+            if (session.get(key)) return;
+            session.set(key, "1");
+            fetch(`${API.url}/rest/v1/rpc/product_hit`, { method: "POST", headers: { apikey: API.key, "Content-Type": "application/json" }, body: JSON.stringify({ p: id, k: kind }), keepalive: true }).catch(() => {});
+        } catch { /* ignore */ }
+    }
+
     // =====================================================
     // CART
     // =====================================================
@@ -355,6 +366,7 @@
         }
         setQty(id, current + qty, { silent: true });
         track("add");
+        productHit("add", id);
         pixelAdd(id, qty);
         const count = $("#cartCount");
         count.classList.remove("bump");
@@ -837,7 +849,7 @@
             if (scroll !== "keep") $("#view").focus({ preventScroll: true });
         }
 
-        if (route.name === "product") track("view");
+        if (route.name === "product") { track("view"); const hp = findProduct(route.slug); if (hp) productHit("view", hp.id); }
         if (route.name === "checkout" && computeCart().count) track("checkout");
         pixelRoute(route);
         adRoute(route);
@@ -3738,6 +3750,7 @@
                 if (current >= maxFor(id)) return;
                 if (setQty(id, current + qty, { silent: true })) {
                     track("add");
+                    productHit("add", id);
                     pixelAdd(id, qty);
                     openAdded([id]);
                 }
@@ -3750,6 +3763,7 @@
                 const qty = Number($("#pdpQty")?.textContent) || 1;
                 if (cartQty(id) < qty) setQty(id, qty, { silent: true });
                 track("add");
+                productHit("add", id);
                 pixelAdd(id, qty);
                 navigate(`${BASE}checkout/`);
             });
@@ -3761,6 +3775,7 @@
                 const qty = Number($("#pdpQty")?.textContent) || 1;
                 if (cartQty(id) < qty) setQty(id, qty, { silent: true });
                 track("add");
+                productHit("add", id);
                 pixelAdd(id, qty);
                 locStash.self = null;
                 locStash.gift = null;
