@@ -4750,6 +4750,7 @@
         if (d.a && /^iv-/.test(d.a) && await ivClick(d)) return;
         if (d.a && /^dl-/.test(d.a) && await dlClick(d)) return;
         if (d.a && /^py-/.test(d.a) && await pyClick(d)) return;
+        if (d.a && /^se-/.test(d.a) && await seClick(d)) return;
         if (d.a && /^mk-/.test(d.a) && await mktClick(d)) return;
         if (d.a && /^(offer|cust)-/.test(d.a) && await customersClick(d)) return;
         if (d.custKind) {
@@ -5708,7 +5709,7 @@
 
     function renderBook() {
         const pending = A.reviews.filter((r) => r.status === "pending").length;
-        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["ads", "📢 الإعلانات"], ["delivery", "🚚 التوصيل"], ["pay", "💳 المدفوعات"], ["inventory", "📦 المخزون"], ["support", `🎧 خدمة العملاء${((A.sp && A.sp.rows) || []).filter((x) => x.status === "new").length ? ` (${A.sp.rows.filter((x) => x.status === "new").length})` : ""}`], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
+        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["ads", "📢 الإعلانات"], ["delivery", "🚚 التوصيل"], ["pay", "💳 المدفوعات"], ["season", "🗓️ المواسم"], ["inventory", "📦 المخزون"], ["support", `🎧 خدمة العملاء${((A.sp && A.sp.rows) || []).filter((x) => x.status === "new").length ? ` (${A.sp.rows.filter((x) => x.status === "new").length})` : ""}`], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
         root().innerHTML = `
             <div class="adm-shell">
                 <header class="adm-top">
@@ -5761,6 +5762,7 @@
         else if (A.book === "inventory") renderInventory();
         else if (A.book === "delivery") renderDelivery();
         else if (A.book === "pay") renderPayments();
+        else if (A.book === "season") renderSeason();
         else if (A.book === "customers") renderCustomers();
         else if (["carts", "camp", "tpl", "mkt"].includes(A.book)) mkRender(A.book);
         else renderOrdersList();
@@ -7770,6 +7772,236 @@
         const D = pyState(); if (a === "py-status") D.st = t.value; else if (a === "py-period") D.p = t.value; else D.gran = t.value;
         renderPayments();
     });
+
+    // =====================================================
+    //  🗓️ التخطيط الموسمي
+    //  تقويم المناسبات والحملات (يديره المالك). ما نخترع مناسبات ولا تواريخ: الاقتراحات الثابتة فقط لها تاريخ معروف،
+    //  والمتحركة (الأعياد وبداية الدراسة...) يدخل المالك تاريخها حسب الإعلان الرسمي. لا نطلق عرضاً ولا ننشر شي: هذا تخطيط وقياس فقط.
+    //  «الفعلي» (طلبات سُجّلت) مفصول دائماً عن «التقديري» (حسابات خطة).
+    // =====================================================
+    const SE_ST = { planned: "مخطط", approved: "معتمد", running: "جارٍ", done: "منتهي", cancelled: "ملغي" };
+    const SE_KIND = { occasion: "مناسبة", season: "موسم", sale: "حملة تجارية" };
+    const SE_CH = ["واتساب", "إنستغرام", "تيك توك", "سناب شات", "إعلانات مدفوعة", "الموقع فقط"];
+    const SE_TASKS = ["تجهيز المنتجات والمخزون", "تجهيز الصور والتصاميم", "كتابة النصوص الإعلانية", "تجهيز رابط التتبع", "مراجعة الخطة والتكاليف مع المالك", "الإطلاق (بموافقة المالك فقط)"];
+    // مناسبات بتاريخ ثابت معروف. غير ذلك (null) يُدخل المالك تاريخه بنفسه.
+    const SE_SUG = [
+        { n: "اليوم الوطني العماني", md: "11-18", kind: "occasion", note: "18 نوفمبر" },
+        { n: "يوم النهضة", md: "07-23", kind: "occasion", note: "23 يوليو" },
+        { n: "عيد الأم", md: "03-21", kind: "occasion", note: "21 مارس (مناسبة عالمية في المنطقة العربية)" },
+        { n: "اليوم العالمي للقهوة", md: "10-01", kind: "occasion", note: "1 أكتوبر (مناسب لأدوات القهوة)" },
+        { n: "الجمعة البيضاء", md: null, kind: "sale", note: "تاريخها حسب حملات السوق، أدخله أنت", bf: true },
+        { n: "عيد الفطر", md: null, kind: "occasion", note: "يحدده الإعلان الرسمي، أدخل التاريخ بعد الإعلان" },
+        { n: "عيد الأضحى", md: null, kind: "occasion", note: "يحدده الإعلان الرسمي، أدخل التاريخ بعد الإعلان" },
+        { n: "رمضان", md: null, kind: "season", note: "يحدده الإعلان الرسمي، أدخل التاريخ" },
+        { n: "العودة للمدارس", md: null, kind: "season", note: "حسب تقويم وزارة التربية، أدخل التاريخ" },
+        { n: "موسم التخرج", md: null, kind: "season", note: "حسب جامعاتك المستهدفة، أدخل التاريخ" }
+    ];
+    function seState() {
+        if (!A.se) A.se = { sec: "cal", plans: [], ads: [], prods: [], lvl: {}, loaded: false, loading: false, err: "" };
+        return A.se;
+    }
+    async function seLoad() {
+        const D = seState();
+        if (D.loading) return;
+        D.loading = true; D.err = "";
+        try {
+            const [pl, ad, pr, cf] = await Promise.all([
+                sb.from("season_plans").select("*").order("start_date", { ascending: true, nullsFirst: false }).limit(500),
+                sb.from("ad_campaigns").select("id,name,utm_campaign,spend,start_date,end_date").limit(1000),
+                sb.from("products").select("id,name,color_id,price,stock,is_available,is_visible").order("sort_order", { ascending: true }).limit(1000),
+                sb.from("inventory_cfg").select("product_id,reorder_level")
+            ]);
+            [pl, ad, pr, cf].forEach((x) => { if (x.error) throw x.error; });
+            D.plans = pl.data || []; D.ads = ad.data || []; D.prods = pr.data || [];
+            D.lvl = {}; (cf.data || []).forEach((r) => { D.lvl[r.product_id] = r.reorder_level; });
+            D.loaded = true;
+            await loadCosts();
+            if (!anState().orders) await anLoad();
+        } catch { D.err = "تعذّر تحميل بيانات المواسم، تأكد من الاتصال."; }
+        D.loading = false;
+        if (A.view === "orders" && A.book === "season") renderSeason();
+    }
+    const seProd = (id) => seState().prods.find((p) => p.id === id);
+    const seName = (p) => { try { return ATHR.productLabel(p, cfg()); } catch { return p.name; } };
+    const seDays = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
+    function seLvl(p) { const v = seState().lvl[p.id]; return v === null || v === undefined ? Number(cfg().sales.low_stock) || 0 : Number(v); }
+    function seAvail(p) {
+        if (!p) return ["bad", "غير موجود"];
+        if (p.is_available === false) return ["bad", "غير متاح"];
+        if (p.stock === null || p.stock === undefined) return ["ok", "متاح (بدون متابعة كمية)"];
+        if (p.stock <= 0) return ["bad", "نفد"];
+        if (p.stock <= seLvl(p)) return ["low", `قربت تخلص (${p.stock})`];
+        return ["ok", `متوفر (${p.stock})`];
+    }
+    // تقدير هامش المنتجات بالأسعار الحالية: يعتمد على التكلفة المسجّلة فقط، والناقص يُذكر ولا يُخمَّن
+    function seEstimate(pl) {
+        const items = (pl.product_ids || []).map(seProd).filter(Boolean);
+        let price = 0, cost = 0, miss = 0;
+        items.forEach((p) => { price += Number(p.price) || 0; const c = (anState().costs || {})[p.id]; if (Number.isFinite(c)) cost += c; else miss++; });
+        const d = Number(pl.planned_discount) || 0, after = price * (1 - d / 100);
+        return { n: items.length, price: r3(price), after: r3(after), cost: r3(cost), miss, margin: miss === 0 && items.length ? r3(after - cost) : null, pct: miss === 0 && items.length && after > 0 ? Math.round(((after - cost) / after) * 100) : null };
+    }
+    function seResults(pl) {
+        if (!pl.start_date || !pl.end_date) return null;
+        const orders = (anState().orders || []).filter((o) => !o.hidden && o.status !== "cancelled").filter((o) => { const d = pyDay(o.ordered_at || o.created_at, "day"); return d >= pl.start_date && d <= pl.end_date; });
+        const sales = orders.reduce((s, o) => s + (Number(o.total) || 0), 0), disc = orders.reduce((s, o) => s + (Number(o.discount) || 0) + (Number(o.coupon_discount) || 0), 0);
+        const top = {}; let cost = 0, miss = 0;
+        orders.forEach((o) => (o.items || []).forEach((it) => { top[it.name || it.id] = (top[it.name || it.id] || 0) + (Number(it.qty) || 0); const c = ivCost(it.id); if (c === null) miss++; else cost += c * (Number(it.qty) || 0); }));
+        const ads = seState().ads.filter((a) => pl.utm && a.utm_campaign === pl.utm), spend = ads.reduce((s, a) => s + (Number(a.spend) || 0), 0);
+        const tracked = pl.utm ? orders.filter((o) => o.utm_campaign === pl.utm).length : null;
+        return { n: orders.length, sales: r3(sales), aov: orders.length ? r3(sales / orders.length) : null, disc: r3(disc), top: Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5), cost: r3(cost), miss, spend: ads.length ? r3(spend) : null, tracked, net: miss === 0 && orders.length ? r3(sales - cost - spend) : null };
+    }
+    function seLink(pl, ch) {
+        const src = { "واتساب": "whatsapp", "إنستغرام": "instagram", "تيك توك": "tiktok", "سناب شات": "snapchat", "إعلانات مدفوعة": "ads" }[ch] || "social";
+        return `${location.origin}/?utm_source=${src}&utm_medium=${src === "ads" ? "paid" : "social"}&utm_campaign=${encodeURIComponent(pl.utm)}`;
+    }
+    function seExportData() {
+        const D = seState();
+        const head = ["الحملة", "النوع", "الحالة", "بداية", "نهاية", "موعد التجهيز", "طلبات فعلية", "مبيعات فعلية", "متوسط الطلب", "خصومات فعلية", "تكلفة منتجات معروفة", "إنفاق إعلاني مسجّل", "صافي (فعلي)", "الميزانية المخططة (تقديري)", "الخصم المخطط % (تقديري)"];
+        return [head].concat(D.plans.map((p) => { const r = seResults(p); return [p.name, SE_KIND[p.kind], SE_ST[p.status], p.start_date || "", p.end_date || "", p.prep_date || "", r ? r.n : "غير متوفر", r ? r.sales : "غير متوفر", r && r.aov !== null ? r.aov : "غير متوفر", r ? r.disc : "غير متوفر", r && r.miss === 0 && r.n ? r.cost : "غير متوفر", r && r.spend !== null ? r.spend : "غير متوفر", r && r.net !== null ? r.net : "غير متوفر", p.budget === null ? "غير محددة" : p.budget, p.planned_discount === null ? "" : p.planned_discount]; }));
+    }
+    function sePlanCard(p) {
+        const today = muscatDay(), est = seEstimate(p);
+        const till = p.start_date ? seDays(today, p.start_date) : null, prepIn = p.prep_date ? seDays(today, p.prep_date) : null;
+        const chk = p.checklist || [], done = chk.filter((c) => c.done).length;
+        const bad = (p.product_ids || []).map(seProd).filter((x) => x && seAvail(x)[0] !== "ok");
+        const when = p.status === "done" ? "منتهية" : p.status === "cancelled" ? "ملغاة" : !p.start_date ? "التاريخ غير محدد" : till > 0 ? `يبدأ بعد ${till} يوم` : p.end_date && seDays(today, p.end_date) < 0 ? "انتهت فترتها" : "فترتها قائمة الآن";
+        return `<div class="iv-row"><div class="iv-main"><b>${esc(p.name)}</b><span class="iv-badge">${SE_ST[p.status]}</span></div>
+            <div class="iv-sub"><span>${SE_KIND[p.kind]}</span><span>${esc(p.start_date || "—")} → ${esc(p.end_date || "—")}</span><span>${when}</span>${prepIn !== null && p.status === "planned" && prepIn <= 7 ? `<span class="hot">موعد التجهيز ${prepIn < 0 ? "فات" : prepIn === 0 ? "اليوم" : "بعد " + prepIn + " يوم"}</span>` : ""}</div>
+            ${p.date_note ? `<small>${esc(p.date_note)}</small>` : ""}
+            <div class="iv-sub"><span>المهام ${done}/${chk.length}</span><span>منتجات ${(p.product_ids || []).length}</span>${bad.length ? `<span class="hot">${bad.length} غير جاهز للبيع</span>` : ""}${est.pct !== null ? `<span>هامش تقديري ${est.pct}%</span>` : ""}</div>
+            <div class="iv-btns"><button class="ab-mini" type="button" data-a="se-open" data-se-id="${esc(p.id)}">فتح الخطة</button></div></div>`;
+    }
+    function renderSeason() {
+        const body = $("#ordersBody");
+        if (!body || A.book !== "season") return;
+        const D = seState();
+        if (!D.loaded || !anState().orders) {
+            body.innerHTML = D.err ? `<div class="adm-empty">${esc(D.err)} <button class="ab-mini" type="button" data-a="se-reload">إعادة المحاولة</button></div>` : `<div class="adm-empty">جاري تحميل المواسم...</div>`;
+            if (!D.loading && !D.err) seLoad();
+            return;
+        }
+        const nav = `<div class="chips">${[["cal", "التقويم"], ["sug", "مناسبات مقترحة"], ["res", "النتائج"]].map(([k, l]) => `<button class="chip${D.sec === k ? " on" : ""}" type="button" data-a="se-sec" data-se-k="${k}">${l}</button>`).join("")}</div>`;
+        let inner = "";
+        if (D.sec === "cal") {
+            const live = D.plans.filter((p) => p.status !== "cancelled" && p.status !== "done"), old = D.plans.filter((p) => p.status === "done" || p.status === "cancelled");
+            inner = `<div class="iv-actions"><button class="ab ab-primary" type="button" data-a="se-new">➕ خطة جديدة</button></div>
+                <p class="adm-note">كل ما هنا تخطيط فقط: ما ينشر شي ولا ينشئ عرضاً أو خصماً ولا يغيّر الأسعار أو رسوم التوصيل. العروض الفعلية تنشئها من «العروض» بعد اعتماد الخطة.</p>
+                <h3>القادمة والجارية</h3><div class="iv-list">${live.map(sePlanCard).join("") || `<div class="adm-empty">لا توجد خطط. ابدأ من «مناسبات مقترحة» أو خطة جديدة.</div>`}</div>
+                ${old.length ? `<h3>المنتهية والملغاة</h3><div class="iv-list">${old.map(sePlanCard).join("")}</div>` : ""}`;
+        } else if (D.sec === "sug") {
+            const y = Number(muscatDay().slice(0, 4)), today = muscatDay();
+            inner = `<p class="adm-note">المناسبات اللي لها تاريخ ثابت معروف تُضاف بتاريخها القادم، وغيرها (الأعياد حسب الإعلان الرسمي وبداية الدراسة والتخرج) تضيفها وتدخل تاريخها أنت. مدة الحملة (7 أيام قبل المناسبة) وموعد التجهيز (21 يوم قبلها) قيم افتراضية تعدلها.</p>
+                <div class="iv-list">${SE_SUG.map((s, i) => `<div class="iv-row"><div class="iv-main"><b>${esc(s.n)}</b></div><small>${esc(s.note)}</small>${D.plans.some((p) => p.name.includes(s.n)) ? `<span class="iv-badge s-ok">مضافة</span>` : `<button class="ab-mini" type="button" data-a="se-add-sug" data-se-i="${i}">إضافة للتقويم</button>`}</div>`).join("")}</div>`;
+        } else {
+            const rows = D.plans.filter((p) => p.start_date && p.end_date && p.start_date <= muscatDay() && p.status !== "cancelled");
+            inner = `<p class="adm-note">أرقام <b>فعلية</b> من الطلبات المسجّلة داخل فترة كل حملة، ومفصولة عن أي تقدير. الهامش يُحسب فقط إذا كل منتجات الطلبات لها تكلفة مسجّلة، وإلا «غير متوفر». المبيعات إيراد وليست ربحاً.</p>
+                <div class="iv-list">${rows.map((p) => { const r = seResults(p); const cmp = D.plans.find((x) => x.id === p.compare_to), rc = cmp ? seResults(cmp) : null; return `<div class="iv-row"><div class="iv-main"><b>${esc(p.name)}</b><span class="iv-badge">${SE_ST[p.status]}</span></div>
+                    <div class="iv-sub"><span>طلبات: ${r.n}</span><span>مبيعات: ${money(r.sales)}</span><span>متوسط الطلب: ${r.aov === null ? NA : money(r.aov)}</span><span>خصومات: ${money(r.disc)}</span></div>
+                    <div class="iv-sub"><span>إنفاق إعلاني: ${r.spend === null ? NA : money(r.spend)}</span><span>صافي بعد التكلفة والإعلان: ${r.net === null ? NA : money(r.net)}</span>${r.tracked !== null ? `<span>طلبات برابط الحملة: ${r.tracked}</span>` : ""}</div>
+                    <small>الأكثر مبيعاً: ${r.top.map(([n, q]) => `${esc(n)} (${q})`).join("، ") || NA}</small>
+                    ${cmp && rc ? `<small>مقارنة بـ«${esc(cmp.name)}»: طلبات ${rc.n} ← ${r.n}، مبيعات ${money(rc.sales)} ← ${money(r.sales)}</small>` : `<small>مقارنة بالموسم السابق: ${NA} (اربط الخطة بخطة سابقة)</small>`}</div>`; }).join("") || `<div class="adm-empty">لا توجد حملات بدأت فترتها بعد.</div>`}</div>
+                <div class="iv-actions"><button class="ab ab-ghost" type="button" data-a="se-xlsx">⬇ Excel</button></div>`;
+        }
+        body.innerHTML = `<div class="iv dl">${nav}${inner}</div>`;
+    }
+    function openSePlan(id, preset) {
+        const D = seState(), p = id ? D.plans.find((x) => x.id === id) : Object.assign({ kind: "occasion", status: "planned", product_ids: [], channels: [], checklist: SE_TASKS.map((t) => ({ t, done: false })) }, preset || {});
+        if (!p) return;
+        const est = seEstimate(p), res = id ? seResults(p) : null;
+        const f = (i, l, v, ty = "text", ex = "") => `<label class="af"><span>${l}</span><input class="ai" id="${i}" type="${ty}" value="${esc(v === null || v === undefined ? "" : v)}" ${ex}></label>`;
+        const others = D.plans.filter((x) => x.id !== id);
+        openOrderSheet(`${offerSheetHead(id ? "🗓️ " + esc(p.name) : "➕ خطة جديدة")}<div class="af-stack" data-se-form="${esc(id || "")}">
+            ${f("seN", "اسم الحملة", p.name, "text", 'maxlength="120"')}
+            <label class="af"><span>النوع</span><select class="ai" id="seK">${Object.entries(SE_KIND).map(([k, l]) => `<option value="${k}"${p.kind === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+            ${f("seS", "بداية الحملة", p.start_date, "date")}${f("seE", "نهاية الحملة", p.end_date, "date")}${f("seP", "موعد تجهيز المنتجات والتصاميم والمحتوى", p.prep_date, "date")}
+            ${f("seDN", "ملاحظة عن التاريخ (مثلاً: بعد إعلان الرؤية)", p.date_note, "text", 'maxlength="200"')}
+            <div class="af"><span>القنوات</span><div class="chips">${SE_CH.map((c) => `<label class="chip"><input type="checkbox" class="seCh" value="${esc(c)}"${(p.channels || []).includes(c) ? " checked" : ""}> ${c}</label>`).join("")}</div></div>
+            ${f("seB", "ميزانية الحملة المخططة ر.ع (تقديرية)", p.budget, "number", 'min="0" step="0.001"')}${f("seD", "خصم مخطط % (للحساب فقط، لا يُطبَّق)", p.planned_discount, "number", 'min="0" max="90" step="0.5"')}
+            ${f("seU", "اسم رابط التتبع (إنجليزي بدون مسافات)", p.utm, "text", 'dir="ltr" maxlength="60" placeholder="national-day-2027"')}
+            <label class="af"><span>مقارنة بخطة سابقة</span><select class="ai" id="seC"><option value="">—</option>${others.map((x) => `<option value="${esc(x.id)}"${p.compare_to === x.id ? " selected" : ""}>${esc(x.name)} ${esc(x.start_date || "")}</option>`).join("")}</select></label>
+            <div class="af"><span>المنتجات (يمكن إضافة المتوفر فقط)</span><input class="ai" id="seQ" type="search" placeholder="ابحث عن منتج" data-a="se-q"><div class="iv-list" id="seList" style="max-height:220px;overflow:auto">${sePickList(p.product_ids || [], "")}</div></div>
+            <div class="adm-note" id="seEst">${seEstHtml(est, p)}</div>
+            <div class="af"><span>مهام التجهيز</span><div id="seTasks">${(p.checklist || []).map((c, i) => `<label class="af"><span><input type="checkbox" class="seTk" data-i="${i}"${c.done ? " checked" : ""}> <input class="ai seTt" value="${esc(c.t)}" maxlength="120"></span></label>`).join("")}</div><button class="ab-mini" type="button" data-a="se-task-add">+ مهمة</button></div>
+            <label class="af"><span>ملاحظات</span><textarea class="ai" id="seNo" rows="2" maxlength="1000">${esc(p.notes || "")}</textarea></label>
+            ${id && p.utm ? `<div class="adm-note"><b>روابط التتبع</b><br>${(p.channels || []).filter((c) => c !== "الموقع فقط").map((c) => `${esc(c)}: <span dir="ltr">${esc(seLink(p, c))}</span>`).join("<br>") || "اختر قنوات واحفظ"}</div>` : ""}
+            ${res ? `<div class="adm-note"><b>نتائج فعلية حتى الآن:</b> طلبات ${res.n}، مبيعات ${money(res.sales)}</div>` : ""}
+            <button class="ab ab-primary ab-block" type="button" data-a="se-save" data-se-id="${esc(id || "")}">حفظ</button>
+            ${id ? `<div class="iv-btns">${p.status === "planned" ? `<button class="ab ab-ghost" type="button" data-a="se-st" data-se-id="${esc(id)}" data-se-k="approved">اعتماد الخطة</button>` : ""}${p.status === "approved" ? `<button class="ab ab-ghost" type="button" data-a="se-st" data-se-id="${esc(id)}" data-se-k="running">تحديد «جارٍ»</button>` : ""}${p.status === "running" || p.status === "approved" ? `<button class="ab ab-ghost" type="button" data-a="se-st" data-se-id="${esc(id)}" data-se-k="done">إنهاء</button>` : ""}${p.status !== "cancelled" && p.status !== "done" ? `<button class="ab ab-ghost" type="button" data-a="se-st" data-se-id="${esc(id)}" data-se-k="cancelled">إلغاء الخطة</button>` : ""}</div>` : ""}</div>`);
+    }
+    function sePickList(sel, q) {
+        const D = seState(), qq = q.trim().toLowerCase();
+        return D.prods.filter((p) => p.is_visible !== false || sel.includes(p.id)).filter((p) => !qq || seName(p).toLowerCase().includes(qq)).slice(0, 60).map((p) => {
+            const [cls, label] = seAvail(p), on = sel.includes(p.id);
+            return `<label class="iv-pi"><span><input type="checkbox" class="sePr" value="${esc(p.id)}"${on ? " checked" : ""}${cls === "bad" && !on ? " disabled" : ""}> ${esc(seName(p))}</span><small class="${cls === "ok" ? "" : "hot"}">${esc(label)}</small></label>`;
+        }).join("") || `<div class="adm-empty">لا توجد منتجات.</div>`;
+    }
+    function seEstHtml(est, p) {
+        if (!est.n) return "اختر منتجات لتظهر الحسابات التقديرية.";
+        return `<b>حساب تقديري (بالأسعار الحالية، وليس نتيجة فعلية):</b> مجموع الأسعار ${money(est.price)}${Number(p.planned_discount) > 0 ? `، بعد خصم ${p.planned_discount}%: ${money(est.after)}` : ""}. تكلفة المنتجات المسجّلة ${est.miss ? `${money(est.cost)} (ناقصة: ${est.miss} منتج بدون تكلفة)` : money(est.cost)}. الهامش ${est.margin === null ? NA : `${money(est.margin)} (${est.pct}%)`}.`;
+    }
+    function seReadForm() {
+        const g = (i) => ($("#" + i).value || "").trim();
+        const prev = seState().plans.find((x) => x.id === ($("[data-se-form]").dataset.seForm || ""));
+        const tasks = $$(".seTt").map((el, i) => ({ t: el.value.trim(), done: $$(".seTk")[i].checked })).filter((x) => x.t);
+        const num = (v) => (v === "" ? null : Number(v));
+        return { name: g("seN"), kind: g("seK"), start_date: g("seS") || null, end_date: g("seE") || null, prep_date: g("seP") || null, date_note: g("seDN") || null, channels: $$(".seCh").filter((c) => c.checked).map((c) => c.value),
+            budget: num(g("seB")), planned_discount: num(g("seD")), utm: g("seU").toLowerCase() || null, compare_to: g("seC") || null, product_ids: $$(".sePr").filter((c) => c.checked).map((c) => c.value).concat(((prev && prev.product_ids) || []).filter((id) => !$$(".sePr").some((c) => c.value === id))), checklist: tasks, notes: g("seNo") || null };
+    }
+    async function seClick(d) {
+        const D = seState();
+        switch (d.a) {
+            case "se-reload": D.err = ""; D.loaded = false; renderSeason(); return true;
+            case "se-sec": D.sec = d.seK; renderSeason(); return true;
+            case "se-new": openSePlan(null); return true;
+            case "se-open": openSePlan(d.seId); return true;
+            case "se-xlsx": { const stamp = muscatDay(); XL.download(XL.workbook([{ name: "الحملات", rows: seExportData(), widths: [28, 14, 10, 12, 12, 14, 12, 14, 14, 14, 18, 16, 16, 18, 16] }]), `roa-seasons-${stamp}.xlsx`); logAdmin("تصدير تقرير مواسم", "Excel", stamp); toast("نُزّل ملف Excel"); return true; }
+            case "se-add-sug": {
+                const s = SE_SUG[Number(d.seI)], today = muscatDay();
+                let date = null;
+                if (s.md) { const y = Number(today.slice(0, 4)); date = `${y}-${s.md}`; if (date < today) date = `${y + 1}-${s.md}`; }
+                const preset = { name: s.n + (date ? " " + date.slice(0, 4) : ""), kind: s.kind, date_note: s.note };
+                if (date) { preset.end_date = date; preset.start_date = dayAdd(date, -7); preset.prep_date = dayAdd(date, -21); }
+                openSePlan(null, preset); return true;
+            }
+            case "se-task-add": { const box = $("#seTasks"); box.insertAdjacentHTML("beforeend", `<label class="af"><span><input type="checkbox" class="seTk"> <input class="ai seTt" value="" maxlength="120" placeholder="مهمة جديدة"></span></label>`); return true; }
+            case "se-save": {
+                const row = seReadForm();
+                if (row.name.length < 2) { toast("اكتب اسم الحملة"); return true; }
+                if (row.start_date && row.end_date && row.end_date < row.start_date) { toast("نهاية الحملة قبل بدايتها"); return true; }
+                if (row.utm && !/^[a-z0-9_-]{2,60}$/.test(row.utm)) { toast("اسم رابط التتبع: حروف إنجليزية صغيرة وأرقام وشرطة فقط"); return true; }
+                if (row.budget !== null && !(row.budget >= 0)) { toast("الميزانية غير صحيحة"); return true; }
+                if (row.planned_discount !== null && !(row.planned_discount >= 0 && row.planned_discount <= 90)) { toast("الخصم بين 0 و90"); return true; }
+                row.updated_at = new Date().toISOString();
+                const { error } = d.seId ? await sb.from("season_plans").update(row).eq("id", d.seId) : await sb.from("season_plans").insert(row);
+                if (error) { toast("تعذّر الحفظ، تأكد من البيانات"); return true; }
+                logAdmin("خطة موسمية", row.name, d.seId ? "تعديل" : "جديدة"); closeOrderSheet(); toast("انحفظ ✓");
+                D.loaded = false; await seLoad(); return true;
+            }
+            case "se-st": {
+                const p = D.plans.find((x) => x.id === d.seId); if (!p) return true;
+                const est = seEstimate(p);
+                if (d.seK === "approved") {
+                    const unready = (p.product_ids || []).map(seProd).filter((x) => seAvail(x)[0] === "bad");
+                    if (unready.length) { toast("في منتجات غير متاحة داخل الخطة: " + unready.map(seName).join("، ")); return true; }
+                    if (!(await askConfirm(`اعتماد «${p.name}»؟\nالميزانية المخططة: ${p.budget === null ? "غير محددة" : money(p.budget)}\nمنتجات: ${est.n}${est.pct !== null ? ` · هامش تقديري ${est.pct}%` : ""}\nالاعتماد يسجّل موافقتك فقط ولا ينشر شي ولا ينشئ عرضاً.`, "اعتماد"))) return true;
+                } else if (d.seK === "cancelled" && !(await askConfirm(`إلغاء خطة «${p.name}»؟`, "إلغاء"))) return true;
+                const upd = { status: d.seK, updated_at: new Date().toISOString() };
+                if (d.seK === "approved") { upd.approved_at = new Date().toISOString(); upd.approved_by = (await sb.auth.getUser()).data?.user?.email || "admin"; }
+                const { error } = await sb.from("season_plans").update(upd).eq("id", d.seId);
+                if (error) { toast("تعذّر التحديث"); return true; }
+                logAdmin("حالة خطة موسمية", p.name, SE_ST[d.seK]); closeOrderSheet(); toast("انحفظ ✓");
+                D.loaded = false; await seLoad(); return true;
+            }
+        }
+        return false;
+    }
+    document.addEventListener("input", (e) => {
+        const t = e.target;
+        if (t && t.dataset && t.dataset.a === "se-q") { const sel = $$(".sePr").filter((c) => c.checked).map((c) => c.value); $("#seList").innerHTML = sePickList(sel, t.value); return; }
+        if (t && t.classList && (t.classList.contains("sePr") || t.id === "seD") && $("#seEst")) { const row = seReadForm(); $("#seEst").innerHTML = seEstHtml(seEstimate(row), row); }
+    });
+    document.addEventListener("change", (e) => { const t = e.target; if (t && t.classList && t.classList.contains("sePr") && $("#seEst")) { const row = seReadForm(); $("#seEst").innerHTML = seEstHtml(seEstimate(row), row); } });
 
     // =====================================================
     //  📦 المخزون والمشتريات
