@@ -537,7 +537,7 @@
    "abandoned_show": true,
    "abandoned_text": "لديك {n} في سلتك. أكمل طلبك قبل أن يفوتك.",
    "low_stock_show": true,
-   "marketing_default": true,
+   "marketing_default": false,
    "remember_customer": true,
    "review_request_msg": "السلام عليكم {client}، نتمنى أن طلبك من متجر {name} وصلك بخير 🤍 يسعدنا تقييمك في دقيقة من هنا: {link}"
   },
