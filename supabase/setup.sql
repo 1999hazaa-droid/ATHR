@@ -2326,3 +2326,11 @@ as $$
 $$;
 revoke execute on function public.bought_together(int) from public;
 grant execute on function public.bought_together(int) to anon, authenticated;
+
+-- ===== Admin MFA (optional enforcement) — applied 2026-12-17 =====
+-- alter table public.admin_users add column if not exists mfa_required boolean not null default false;
+-- public.is_admin(): admin row exists AND (mfa_required = false OR jwt aal = 'aal2')
+-- public.security_status() -> mfa_required, has_factor, aal   (authenticated)
+-- public.security_mfa_set(p_on boolean)  (admin + aal2 + verified factor to turn on; logs to admin_log)
+-- Recovery if the phone is lost:  update public.admin_users set mfa_required = false;
+-- store_settings.config.sales.marketing_default = false  (marketing checkbox unchecked by default)

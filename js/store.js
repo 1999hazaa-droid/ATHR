@@ -2228,7 +2228,7 @@
                             ${field("phone", gift ? t("رقمك (واتساب)") : t("رقم الهاتف (واتساب)"), `<span class="phone-wrap">${senderDial}<input class="input" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" dir="ltr" placeholder="${senderRule.example}" value="${esc(myPhone)}" required></span>`, esc(t("رقم {country}: {hint}", { country: L(sender, "name"), hint: L(senderRule, "hint") })))}
                             ${gift ? "" : locationField(c, saved, false)}
                             <input type="hidden" name="mk_seen" value="1">
-                            <label class="check-line mk-line"><input type="checkbox" name="marketing_ok" value="1"${(keep && keep.mk_seen ? Boolean(keep.marketing_ok) : base.marketing_ok !== undefined ? base.marketing_ok !== false : cfg.sales.marketing_default !== false) ? " checked" : ""}><span>${esc(t("أرسلوا لي العروض والخصومات على واتساب"))}</span></label>
+                            <label class="check-line mk-line"><input type="checkbox" name="marketing_ok" value="1"${(keep && keep.mk_seen ? Boolean(keep.marketing_ok) : cfg.sales.marketing_default === true) ? " checked" : ""}><span>${esc(t("أرسلوا لي العروض والخصومات على واتساب"))}</span></label>
                         </div>
                         ${gift ? `<div class="panel form gift-panel">
                             <h2>${V.icon.gift}${esc(t("بيانات المُهدى إليه"))}</h2>

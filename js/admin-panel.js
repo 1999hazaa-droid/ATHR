@@ -162,6 +162,7 @@
             renderLogin();
             return;
         }
+        if (await mfaNeeded()) { renderMfaPrompt(); return; }
         // التحقق من الصلاحية وتحميل بيانات المتجر في نفس الوقت (أسرع)
         const early = name !== "orders" && !A.server ? loadServer().then(() => null, (e) => e) : null;
         const isAdmin = await verifyAdmin(data.session.user.id);
@@ -220,6 +221,41 @@
         setTimeout(() => $("#loginEmail")?.focus(), 50);
     }
 
+    // ---------- المصادقة الثنائية (رمز من تطبيق المصادقة) ----------
+    async function mfaNeeded() {
+        try {
+            const { data } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+            return Boolean(data && data.nextLevel === "aal2" && data.currentLevel !== "aal2");
+        } catch { return false; }
+    }
+    function renderMfaPrompt(error = "") {
+        root().innerHTML = `
+            <div class="adm-login">
+                <form class="adm-card adm-login-card" id="mfaForm" novalidate>
+                    <h1>رمز التحقق</h1>
+                    <p class="adm-muted">افتح تطبيق المصادقة (Google Authenticator أو Microsoft Authenticator) واكتب الرمز المكوّن من 6 أرقام.</p>
+                    <label class="af"><span>الرمز</span><input class="ai" id="mfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr"></label>
+                    <p class="adm-error" id="mfaError" role="alert">${esc(error)}</p>
+                    <button class="ab ab-primary ab-block" type="submit" id="mfaBtn">تحقق</button>
+                    <button class="ab ab-ghost ab-block" type="button" data-a="signout">إلغاء وتسجيل الخروج</button>
+                </form>
+            </div>`;
+        setTimeout(() => $("#mfaCode")?.focus(), 50);
+    }
+    async function doMfaVerify() {
+        const code = ($("#mfaCode").value || "").replace(/\D/g, "");
+        const err = $("#mfaError"), btn = $("#mfaBtn");
+        if (code.length !== 6) { err.textContent = "اكتب الرمز المكوّن من 6 أرقام."; return; }
+        btn.disabled = true;
+        const { data: fs } = await sb.auth.mfa.listFactors();
+        const f = fs && (fs.totp || []).find((x) => x.status === "verified");
+        if (!f) { btn.disabled = false; err.textContent = "لا يوجد عامل تحقق مفعّل لهذا الحساب."; return; }
+        const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: f.id, code });
+        btn.disabled = false;
+        if (error) { err.textContent = "الرمز غير صحيح أو انتهت صلاحيته. جرّب الرمز الحالي."; return; }
+        open(A.view || "admin");
+    }
+
     async function doLogin() {
         const email = $("#loginEmail").value.trim();
         const password = $("#loginPass").value;
@@ -229,15 +265,25 @@
             err.textContent = "اكتب البريد الإلكتروني وكلمة المرور.";
             return;
         }
+        // حماية من التخمين: بعد 5 محاولات خاطئة ننتظر دقيقة (والخادم أيضاً يحدّ المحاولات)
+        const now = Date.now();
+        if (A.loginLockUntil && now < A.loginLockUntil) {
+            err.textContent = `محاولات كثيرة. حاول بعد ${Math.ceil((A.loginLockUntil - now) / 1000)} ثانية.`;
+            return;
+        }
         btn.disabled = true;
         btn.textContent = "جاري الدخول...";
         const { data, error } = await sb.auth.signInWithPassword({ email, password });
         btn.disabled = false;
         btn.textContent = "دخول";
         if (error) {
-            err.textContent = "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
+            A.loginFails = (A.loginFails || 0) + 1;
+            if (A.loginFails >= 5) { A.loginLockUntil = Date.now() + 60000; A.loginFails = 0; }
+            err.textContent = /rate|too many/i.test(error.message || "") ? "محاولات كثيرة. انتظر قليلاً ثم حاول." : "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
             return;
         }
+        A.loginFails = 0;
+        if (await mfaNeeded()) { renderMfaPrompt(); return; }
         if (!(await verifyAdmin(data.user.id))) {
             await sb.auth.signOut();
             err.textContent = "هذا الحساب ليس لديه صلاحية إدارة المتجر.";
@@ -1642,7 +1688,7 @@
                 ${toggle("config.proof.verified", "شارة «مشتري موثّق» على التقييمات", { help: "تظهر تلقائياً إذا أرسل العميل التقييم من رابط «اطلب تقييم» في بطاقة طلبه (فيه رقم طلبه) وكان المنتج ضمن طلبه." })}`,
                 "الطلبات التجريبية: أخفها من دفتر الطلبات حتى لا تدخل في الأرقام. أسرع طريقة تجمع تقييمات: بعد التسليم اضغط «اطلب تقييم» في بطاقة الطلب.")
             + card("👥 العملاء والعروض", `
-                ${toggle("config.sales.marketing_default", "خيار «أرسلوا لي العروض والخصومات» مفعّل تلقائياً للزبون", { help: "يظهر للزبون في صفحة الطلب، ويقدر يطفئه. من يطفئه لا يدخل في إرسال العروض." })}
+                ${toggle("config.sales.marketing_default", "خيار «أرسلوا لي العروض والخصومات» مفعّل تلقائياً للزبون", { help: "الأفضل أن يبقى مطفأً: الزبون هو من يختار الموافقة بنفسه، ولا يدخل في إرسال العروض إلا من فعّلها. تُحفظ حالة الموافقة وتاريخها، وكل رسالة تحمل رابط إلغاء." })}
                 <button class="ab ab-soft ab-sm" type="button" data-a="open-customers">فتح قائمة العملاء</button>`,
                 "كل زبون يطلب يُحفظ اسمه ورقمه تلقائياً في «العملاء»، وتقدر ترسل له العروض والخصومات عبر واتساب.")
             + card("🎁 الهدية", `<button class="ab ab-soft ab-sm" type="button" data-tab="gift">فتح إعدادات الهدية</button>`, "كل إعدادات الهدية (التشغيل، شكل البطاقة، الألوان، الخط، الرسالة، المناسبات) صارت في قسم «الهدية».")
@@ -4780,6 +4826,8 @@
 
         switch (d.a) {
             case "close": close(); return;
+            case "mfa-enroll": await mfaEnroll(); return;
+            case "mfa-require": await mfaRequire(d.on === "1"); return;
             case "retry": open(A.view); return;
             case "close-sheet": closeSheet(); return;
             case "preview": preview(); return;
@@ -5027,6 +5075,8 @@
         e.preventDefault();
         if (waSubmit(e.target)) return;
         if (e.target.id === "loginForm") doLogin();
+        if (e.target.id === "mfaForm") doMfaVerify();
+        if (e.target.id === "mfaEnrollForm") mfaEnrollVerify();
         if (e.target.id === "passwordForm") changePassword(e.target);
         if (e.target.id === "orderForm") saveOrderForm(e.target);
         if (e.target.id === "couponForm") saveCoupon(e.target);
@@ -5299,10 +5349,74 @@
                 <button class="ab ab-primary" type="submit" id="savePassword">حفظ كلمة المرور</button>
             </form>
             <hr>
+            <div class="af-stack" id="mfaBox"></div>
+            <hr>
             <div class="af-stack">
                 <button class="ab ab-ghost" type="button" data-a="open-orders">دفتر الطلبيات</button>
                 <button class="ab ab-ghost danger" type="button" data-a="signout">تسجيل الخروج</button>
             </div>`);
+        renderMfaBox();
+    }
+
+    async function renderMfaBox() {
+        const box = $("#mfaBox");
+        if (!box) return;
+        box.innerHTML = `<h3>🔐 المصادقة الثنائية</h3><p class="adm-muted">جاري التحقق...</p>`;
+        let st = null;
+        try {
+            const r = await sb.rpc("security_status");
+            if (r.error) throw r.error;
+            st = r.data;
+        } catch { box.innerHTML = `<h3>🔐 المصادقة الثنائية</h3><p class="adm-error">تعذّر قراءة حالة الأمان.</p>`; return; }
+        if (!st.has_factor) {
+            box.innerHTML = `<h3>🔐 المصادقة الثنائية</h3><p class="adm-muted">حماية إضافية: رمز من تطبيق المصادقة في جوالك مع كلمة المرور. مجانية، ولا تُفعَّل إلا بعد تأكيدك.</p>
+                <button class="ab ab-primary" type="button" data-a="mfa-enroll">تفعيل المصادقة الثنائية</button>`;
+            return;
+        }
+        const on = Boolean(st.mfa_required);
+        box.innerHTML = `<h3>🔐 المصادقة الثنائية</h3>
+            <p class="adm-muted">${on ? "✅ إلزامية: الخادم يرفض أي دخول بدون الرمز." : "✅ عامل التحقق مفعّل، لكن الرمز غير إلزامي بعد."}</p>
+            ${st.aal === "aal2"
+                ? `<button class="ab ${on ? "ab-ghost" : "ab-primary"}" type="button" data-a="mfa-require" data-on="${on ? "0" : "1"}">${on ? "جعلها اختيارية" : "إلزام الرمز عند كل دخول"}</button>`
+                : `<p class="adm-note">لتفعيل الإلزام: سجّل الخروج ثم ادخل وأدخل الرمز، وارجع هنا.</p>`}
+            <p class="adm-note">لو ضاع جوالك والرمز إلزامي، تُلغى الحماية من لوحة Supabase (SQL): <code dir="ltr">update admin_users set mfa_required=false;</code></p>`;
+    }
+
+    async function mfaEnroll() {
+        const box = $("#mfaBox");
+        try {
+            const { data: cur } = await sb.auth.mfa.listFactors();
+            for (const f of ((cur && cur.all) || []).filter((x) => x.status === "unverified")) await sb.auth.mfa.unenroll({ factorId: f.id });
+            const { data, error } = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: `ROA ${new Date().toISOString().slice(0, 10)}` });
+            if (error) throw error;
+            A.mfaFactor = data.id;
+            box.innerHTML = `<h3>🔐 تفعيل المصادقة الثنائية</h3>
+                <form class="af-stack" id="mfaEnrollForm" novalidate>
+                    <p class="adm-muted">1) افتح تطبيق المصادقة وأضف حساباً جديداً. 2) امسح الرمز، أو اكتب المفتاح يدوياً. 3) اكتب الرمز الظاهر في التطبيق.</p>
+                    <img src="${esc(data.totp.qr_code)}" alt="رمز QR" style="width:190px;height:190px;background:#fff;padding:6px;border-radius:8px;align-self:center">
+                    <p class="adm-note" dir="ltr" style="word-break:break-all">${esc(data.totp.secret)}</p>
+                    <label class="af"><span>الرمز (6 أرقام)</span><input class="ai" id="mfaEnrollCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr"></label>
+                    <p class="adm-error" id="mfaEnrollMsg" role="alert"></p>
+                    <button class="ab ab-primary" type="submit">تأكيد وتفعيل</button>
+                </form>`;
+        } catch { toast("تعذّر بدء التفعيل. تأكد من الإنترنت وحاول ثانية."); renderMfaBox(); }
+    }
+    async function mfaEnrollVerify() {
+        const code = ($("#mfaEnrollCode").value || "").replace(/\D/g, ""), msg = $("#mfaEnrollMsg");
+        if (code.length !== 6) { msg.textContent = "اكتب الرمز المكوّن من 6 أرقام."; return; }
+        const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: A.mfaFactor, code });
+        if (error) { msg.textContent = "الرمز غير صحيح. اكتب الرمز الحالي من التطبيق."; return; }
+        logAdmin("أمان: تفعيل المصادقة الثنائية", "عامل TOTP", "");
+        toast("تم تفعيل المصادقة الثنائية ✓");
+        renderMfaBox();
+    }
+    async function mfaRequire(on) {
+        const ok = await askConfirm(on ? "سيطلب الخادم الرمز عند كل دخول. تأكد أن تطبيق المصادقة يعمل على جوالك قبل المتابعة." : "ستعود المصادقة اختيارية (أقل أماناً). متأكد؟", on ? "إلزام" : "اختيارية");
+        if (!ok) return;
+        const { error } = await sb.rpc("security_mfa_set", { p_on: on });
+        if (error) { toast(/mfa_session_required/.test(error.message) ? "ادخل بالرمز أولاً ثم أعد المحاولة" : "تعذّر تغيير الإعداد"); return; }
+        toast(on ? "أصبحت المصادقة إلزامية ✓" : "أصبحت اختيارية");
+        renderMfaBox();
     }
 
     async function changePassword(form) {
@@ -7688,7 +7802,9 @@
         } else {
             const c = D.icfg || {};
             const f = (id, l, v, ex = "") => `<label class="af"><span>${l}</span><input class="ai" id="${id}" maxlength="200" value="${esc(v || "")}" ${ex}></label>`;
-            inner = `<p class="adm-note">تظهر هذي البيانات في الفواتير الجديدة فقط (الفاتورة الصادرة تبقى كما صدرت). ما حطيت أي رقم ضريبي أو سجل تجاري: أدخلها من أوراقك الرسمية. إذا تركت نسبة الضريبة فاضية ما تظهر أي ضريبة في الفاتورة.</p><div class="af-stack">
+            const miss = [["legal_name", "الاسم القانوني"], ["address", "العنوان"], ["cr_no", "رقم السجل التجاري"], ["phone", "الهاتف"]].filter(([k]) => !String(c[k] || "").trim()).map((x) => x[1]);
+            if (Number(c.vat_rate) > 0 && !String(c.vat_no || "").trim()) miss.push("الرقم الضريبي (مطلوب لأن نسبة الضريبة مفعّلة)");
+            inner = `${miss.length ? `<p class="adm-note">⚠️ بيانات ناقصة قبل إصدار فواتير رسمية: ${esc(miss.join("، "))}. الفاتورة لا تظهر أي بيان فارغ، ولا نضيف أي رقم من عندنا.</p>` : `<p class="adm-note">✅ بيانات الفاتورة مكتملة.</p>`}<p class="adm-note">تظهر هذي البيانات في الفواتير الجديدة فقط (الفاتورة الصادرة تبقى كما صدرت). ما حطيت أي رقم ضريبي أو سجل تجاري: أدخلها من أوراقك الرسمية. إذا تركت نسبة الضريبة فاضية ما تظهر أي ضريبة في الفاتورة.</p><div class="af-stack">
                 ${f("icN", "اسم البائع / المتجر القانوني", c.legal_name)}${f("icA", "العنوان", c.address)}${f("icP", "الهاتف", c.phone, 'dir="ltr"')}${f("icE", "البريد", c.email, 'dir="ltr"')}${f("icC", "رقم السجل التجاري", c.cr_no)}${f("icV", "الرقم الضريبي (إن كنت مسجّلاً)", c.vat_no)}
                 <label class="af"><span>نسبة ضريبة القيمة المضافة % (فعّلها فقط إذا أسعارك المعروضة شاملة الضريبة فعلاً)</span><input class="ai" id="icR" type="number" min="0" max="100" step="0.01" value="${c.vat_rate === null || c.vat_rate === undefined ? "" : c.vat_rate}"></label>
                 ${f("icX", "بادئة رقم الفاتورة", c.prefix || "INV", 'dir="ltr"')}${f("icF", "ملاحظة أسفل الفاتورة", c.footer)}
@@ -8303,7 +8419,7 @@
             return;
         }
         const rows = ivRows();
-        const secs = [["over", "نظرة عامة"], ["qty", "الكميات"], ["reorder", "إعادة الطلب"], ["moves", "الحركة"], ["flow", "الأكثر/الأقل حركة"], ["buy", "الموردون والمشتريات"]];
+        const secs = [["over", "نظرة عامة"], ["qty", "الكميات"], ["reorder", "إعادة الطلب"], ["moves", "الحركة"], ["flow", "الأكثر/الأقل حركة"], ["cost", "التكاليف والهامش"], ["buy", "الموردون والمشتريات"]];
         const nav = `<div class="chips">${secs.map(([k, l]) => `<button class="chip${D.sec === k ? " on" : ""}" type="button" data-a="iv-sec" data-iv-k="${k}">${l}</button>`).join("")}</div>`;
         const kpi = (l, v, c = "") => `<div class="dash-k ${c}"><small>${l}</small><b>${v}</b></div>`;
         let inner = "";
@@ -8351,12 +8467,33 @@
                     <h3 class="bk-title">🔥 الأكثر حركة</h3><ul class="iv-rank">${top.map(li).join("") || "<li>لا توجد مبيعات في الفترة.</li>"}</ul>
                     <h3 class="bk-title">🐢 الأقل حركة (بما فيها اللي ما انباعت)</h3><ul class="iv-rank">${slow.map(li).join("")}</ul>`;
             }
+        } else if (D.sec === "cost") {
+            inner = ivCostHtml(rows);
         } else {
             inner = ivBuyHtml();
         }
         body.innerHTML = `<div class="iv">${nav}${inner}</div>`;
     }
     const purTotal = (id) => { const it = ivState().items.filter((x) => x.purchase_id === id); const known = it.every((x) => x.unit_cost !== null && x.unit_cost !== undefined); return { qty: it.reduce((s, x) => s + x.qty, 0), val: known && it.length ? r3(it.reduce((s, x) => s + x.qty * Number(x.unit_cost), 0)) : null }; };
+    // تكلفة شراء المنتجات: إدخال يدوي، الأكثر مبيعاً أولاً. لا نفترض أي تكلفة، ولا تظهر للعملاء (جدول للإدارة فقط).
+    function ivCostHtml(rows) {
+        if (!anState().orders) return `<div class="adm-empty">جاري تحميل الطلبات...</div>`;
+        const sold = ivSold(0);
+        const list = rows.map((r) => ({ r, q: (sold[r.p.id] || {}).q || 0 })).sort((a, b) => b.q - a.q || ivName(a.r.p).localeCompare(ivName(b.r.p)));
+        const done = list.filter((x) => x.r.cost !== null).length;
+        const only = ivState().costOnly !== false;
+        const shown = list.filter((x) => !only || x.r.cost === null);
+        return `<p class="adm-note">اكتب تكلفة شراء الوحدة الواحدة لكل منتج من فاتورة المورد. المنتجات الأكثر مبيعاً في الأعلى. المنتج بلا تكلفة يظهر له «غير متوفر» ولا نفترض له أي رقم، والتكلفة لا تظهر للعملاء ولا تغيّر سعر البيع.</p>
+            <p class="adm-muted">سُجّلت تكلفة ${done} من ${list.length} منتج.</p>
+            <div class="chips"><button class="chip${only ? " on" : ""}" type="button" data-a="iv-cost-f" data-iv-k="1">بدون تكلفة فقط</button><button class="chip${only ? "" : " on"}" type="button" data-a="iv-cost-f" data-iv-k="0">الكل</button></div>
+            <div class="iv-list">${shown.slice(0, 120).map((x) => {
+                const price = Number(x.r.p.price) || 0, c = x.r.cost;
+                const margin = c !== null && price > 0 ? `هامش الوحدة ${money(r3(price - c))} (${Math.round(((price - c) / price) * 1000) / 10}%)` : "الهامش: غير متوفر";
+                return `<div class="iv-row"><div class="iv-main"><b>${esc(ivName(x.r.p))}</b><span class="iv-badge">${x.q ? `بيع ${x.q} قطعة` : "لم يُبَع"}</span></div>
+                    <div class="iv-sub"><span>سعر البيع: ${money(price)}</span><span>${margin}</span></div>
+                    <div class="ai-row" style="display:flex;gap:8px;align-items:center"><input class="ai" id="ivc-${esc(x.r.p.id)}" type="number" inputmode="decimal" min="0" step="0.001" placeholder="تكلفة الوحدة" value="${c === null ? "" : c}"><button class="ab-mini" type="button" data-a="iv-cost-save" data-iv-id="${esc(x.r.p.id)}">حفظ</button></div></div>`;
+            }).join("") || `<div class="adm-empty">كل المنتجات الظاهرة لها تكلفة مسجّلة.</div>`}</div>`;
+    }
     function ivBuyHtml() {
         const D = ivState();
         const PS = { ordered: "بانتظار الاستلام", received: "تم الاستلام", cancelled: "ملغية" };
@@ -8412,6 +8549,23 @@
             case "iv-reload": D.err = ""; D.prods = null; renderInventory(); return true;
             case "iv-sec": D.sec = d.ivK; renderInventory(); return true;
             case "iv-filter": D.f = d.ivK; renderInventory(); return true;
+            case "iv-cost-f": D.costOnly = d.ivK === "1"; renderInventory(); return true;
+            case "iv-cost-save": {
+                const p = ivProd(d.ivId), inp = $("#ivc-" + d.ivId);
+                if (!p || !inp) return true;
+                const raw = inp.value.trim();
+                if (raw === "" || !Number.isFinite(Number(raw)) || Number(raw) < 0) { toast("اكتب رقماً صحيحاً للتكلفة"); return true; }
+                const val = Math.round(Number(raw) * 1000) / 1000;
+                if (ivCost(p.id) === val) { toast("التكلفة كما هي"); return true; }
+                if (!(await askConfirm(`تسجيل تكلفة «${ivName(p)}» بـ ${money(val)}؟ لا يتغير سعر البيع.`, "تسجيل"))) return true;
+                const { error } = await sb.from("product_costs").upsert({ product_id: p.id, cost: val, updated_at: new Date().toISOString() });
+                if (error) { toast("تعذّر حفظ التكلفة"); return true; }
+                logAdmin("تسجيل تكلفة منتج", ivName(p), String(val));
+                (anState().costs || (anState().costs = {}))[p.id] = val;
+                toast("انحفظت التكلفة ✓");
+                renderInventory();
+                return true;
+            }
             case "iv-period": D.p = d.ivK; D.moves = null; renderInventory(); return true;
             case "iv-xlsx": ivExport("xlsx"); return true;
             case "iv-csv": ivExport(d.ivK); return true;

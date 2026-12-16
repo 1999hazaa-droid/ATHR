@@ -170,7 +170,7 @@ const ATHR_DEFAULTS = {
         gift_button: true,
         gift_prepaid: false,
         gift_banner: true,
-        marketing_default: true,
+        marketing_default: false,
         gift_card: true,
         best_title: "الأكثر طلباً",
         new_title: "وصل حديثاً",
