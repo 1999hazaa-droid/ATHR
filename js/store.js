@@ -2343,6 +2343,7 @@
                     throw stockError;
                 } else {
                     console.warn("Order save failed:", error);
+                    queueOrder(order);
                     break;
                 }
             }
@@ -3790,6 +3791,29 @@
         const go = () => { fix(document.body); mo.observe(document.body, { childList: true, subtree: true, characterData: true }); };
         if (document.body) go(); else document.addEventListener("DOMContentLoaded", go);
     }
+
+    // طلب لم يُحفظ (انقطاع نت أو خلل مؤقت): نحتفظ به على الجهاز ونعيد إرساله تلقائيًا في الزيارة التالية
+    const PENDING_KEY = "athr_pending_orders";
+    function queueOrder(order) {
+        try {
+            const list = JSON.parse(localStorage.getItem(PENDING_KEY) || "[]");
+            list.push({ at: Date.now(), order });
+            localStorage.setItem(PENDING_KEY, JSON.stringify(list.slice(-5)));
+        } catch { /* التخزين غير متاح */ }
+    }
+    async function flushPendingOrders() {
+        let list = [];
+        try { list = JSON.parse(localStorage.getItem(PENDING_KEY) || "[]"); } catch { return; }
+        if (!list.length) return;
+        const left = [];
+        for (const it of list) {
+            if (Date.now() - it.at > 7 * 864e5) continue;
+            try { await rest("orders", { method: "POST", body: it.order, prefer: "return=minimal", timeout: 8000 }); }
+            catch (e) { if (String(e.code) !== "23505" && e.status !== 409) left.push(it); }
+        }
+        try { localStorage.setItem(PENDING_KEY, JSON.stringify(left)); } catch { /* */ }
+    }
+    setTimeout(flushPendingOrders, 4000);
 
     function trackVisit() {
         const lastSeen = Number(storage.get(KEYS.lastSeen, 0)) || 0;
