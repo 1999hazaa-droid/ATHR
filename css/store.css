@@ -3147,3 +3147,6 @@ html.lb-open { overflow: hidden; }
 .section-head .more { display: inline-flex; align-items: center; min-height: 36px; }
 .cart-count, .badge, .tag { font-size: max(11.5px, 1em); }
 .ann, .announce, [class*="announce"] { text-wrap: balance; }
+.pdp-info .pdp-desc { margin: 4px 0 0; }
+.reviews-none { margin: 4px 0 18px; text-align: center; font-size: 14px; }
+.reviews-none a { color: var(--muted); text-decoration: underline; }

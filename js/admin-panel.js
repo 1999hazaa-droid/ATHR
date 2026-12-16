@@ -9372,6 +9372,47 @@
 
     // ---------- performance ----------
 
+    // مقارنة قبل/بعد تحسين التحويل ومتوسط الطلب (بتاريخ نشره). الأرقام فعلية من الجدولين، والفترة القصيرة تُقرأ بحذر.
+    const CRO_DATE = "2026-12-17";
+    async function cvCompareHTML(pct) {
+        try {
+            const { data, error } = await sb.from("stats_daily").select("day,key,n").limit(5000);
+            if (error) throw error;
+            const rows = data || [];
+            const period = (test) => {
+                const sum = (k) => rows.filter((r) => r.key === k && test(String(r.day))).reduce((a, r) => a + Number(r.n || 0), 0);
+                const days = new Set(rows.filter((r) => r.key === "visit" && test(String(r.day))).map((r) => r.day)).size;
+                const orders = A.orders.filter((o) => !o.hidden && o.source === "web" && test(muscatDay(new Date(o.ordered_at).getTime())));
+                const rev = orders.reduce((a, o) => a + Number(o.total || 0), 0);
+                const units = orders.reduce((a, o) => a + (o.items || []).reduce((b, it) => b + (Number(it.qty) || 0), 0), 0);
+                const multi = orders.filter((o) => (o.items || []).reduce((b, it) => b + (Number(it.qty) || 0), 0) >= 2).length;
+                return { days, visits: sum("visit"), views: sum("view"), adds: sum("add"), checkouts: sum("checkout"), n: orders.length, aov: orders.length ? rev / orders.length : null, upo: orders.length ? units / orders.length : null, multi: orders.length ? multi / orders.length : null };
+            };
+            const before = period((d) => d < CRO_DATE), after = period((d) => d >= CRO_DATE);
+            const f = (x, d = 1) => (x === null || x === undefined ? "غير متوفر" : (Math.round(x * 10 ** d) / 10 ** d).toString());
+            const line = (label, b, a) => `<tr><td>${label}</td><td>${b}</td><td>${a}</td></tr>`;
+            const note = after.days < 7 ? `<p class="adm-note">فترة «بعد» قصيرة (${after.days} يوم زيارات) وعدد طلباتها ${after.n}. لا تحكم على التحسين قبل ما تتجمع أسبوعين على الأقل وعدد طلبات كافٍ.</p>` : "";
+            return `<section class="adm-card">
+                <h2>قبل التحسين وبعده</h2>
+                <p class="adm-muted">«قبل»: كل المدة السابقة لـ ${CRO_DATE}. «بعد»: من ${CRO_DATE}. أرقام فعلية فقط، والتغيّر قد لا يكون سببه التحسين وحده (إعلانات ومواسم).</p>
+                <table class="adm-table"><thead><tr><th>المؤشر</th><th>قبل</th><th>بعد</th></tr></thead><tbody>
+                    ${line("أيام فيها زيارات", before.days, after.days)}
+                    ${line("زائر ← صفحة منتج", pct(before.views, before.visits), pct(after.views, after.visits))}
+                    ${line("منتج ← إضافة للسلة", pct(before.adds, before.views), pct(after.adds, after.views))}
+                    ${line("إضافة ← بدء الطلب", pct(before.checkouts, before.adds), pct(after.checkouts, after.adds))}
+                    ${line("بدء الطلب ← طلب فعلي", pct(before.n, before.checkouts), pct(after.n, after.checkouts))}
+                    ${line("زائر ← طلب (معدل التحويل)", pct(before.n, before.visits), pct(after.n, after.visits))}
+                    ${line("الطلبات الفعلية", before.n, after.n)}
+                    ${line("متوسط قيمة الطلب", before.aov === null ? "غير متوفر" : money(before.aov), after.aov === null ? "غير متوفر" : money(after.aov))}
+                    ${line("متوسط القطع في الطلب", f(before.upo, 2), f(after.upo, 2))}
+                    ${line("طلبات فيها قطعتان فأكثر", before.multi === null ? "غير متوفر" : pct(before.multi, 1), after.multi === null ? "غير متوفر" : pct(after.multi, 1))}
+                </tbody></table>
+                ${note}
+                <p class="adm-muted">ملاحظة: عدّاد «طلب» في الإحصاءات يعدّ الجلسات وقد يزيد عن الطلبات الفعلية، لذا نعتمد جدول الطلبات الفعلي في المقارنة.</p>
+            </section>`;
+        } catch { return ""; }
+    }
+
     async function renderStats() {
         const body = $("#ordersBody");
         if (!body) return;
@@ -9401,6 +9442,9 @@
         const pct = (a, b) => (b > 0 ? `${Math.round((a / b) * 1000) / 10}%` : "—");
         const step = (label, n, base) => `<div class="fn-row"><span>${label}</span><div class="fn-bar"><i style="width:${base > 0 ? Math.max(2, Math.round((n / base) * 100)) : 0}%"></i></div><b>${n}</b><small>${base > 0 && n !== base ? pct(n, base) : ""}</small></div>`;
 
+        const EXIT_NAMES = { home: "الصفحة الرئيسية", shop: "التصنيفات والبحث", product: "صفحة منتج", cart: "السلة", checkout: "إتمام الطلب", other: "صفحات أخرى" };
+        const exitRows = Object.keys(EXIT_NAMES).map((k) => [k, sum(`exit:${k}`)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
+        const exitTotal = exitRows.reduce((s2, x) => s2 + x[1], 0);
         const channels = Object.keys(CHANNELS).map((k) => ({
             k,
             visits: sum(`visit:${k}`),
@@ -9440,10 +9484,23 @@
                     ${step("دخل المتجر", visits, visits)}
                     ${step("فتح صفحة منتج", views, visits)}
                     ${step("أضاف للسلة", adds, visits)}
+                    ${sum("cart") ? step("فتح السلة", sum("cart"), visits) : ""}
                     ${step("بدأ إتمام الطلب", checkouts, visits)}
+                    ${sum("cphone") ? step("كتب رقم جوال صحيح", sum("cphone"), visits) : ""}
+                    ${sum("csubmit") ? step("ضغط «تأكيد الطلب»", sum("csubmit"), visits) : ""}
                     ${step("أرسل الطلب", web.length, visits)}
                 </div>
+                ${sum("cerr") ? `<p class="adm-muted">تعذّر إرسال الطلب بسبب حقل ناقص أو خاطئ: ${sum("cerr")} زيارة.</p>` : ""}
+                <p class="adm-muted">المراحل الجديدة (السلة، الجوال، التأكيد) تبدأ بالعدّ من تاريخ نشر التحسين، ولهذا لا تظهر لمدد قبله. «أرسل الطلب» هنا من جدول الطلبات الفعلي.</p>
             </section>
+            ${exitRows.length ? `<section class="adm-card">
+                <h2>أين يغادر الزائر؟</h2>
+                <p class="adm-muted">آخر صفحة كان فيها الزائر قبل إغلاق المتجر دون أن يكمل طلباً (مرة لكل زيارة). يشمل من انتهى غرضه، فاقرأه كمؤشر وليس كحكم.</p>
+                <table class="adm-table"><thead><tr><th>الصفحة</th><th>زيارات</th><th>النسبة</th></tr></thead><tbody>
+                    ${exitRows.map(([k, n]) => `<tr><td>${EXIT_NAMES[k]}</td><td>${n}</td><td>${pct(n, exitTotal)}</td></tr>`).join("")}
+                </tbody></table>
+            </section>` : ""}
+            ${await cvCompareHTML(pct)}
             <section class="adm-card">
                 <h2>من أين يأتي الزبائن؟</h2>
                 ${channels.length ? `<table class="adm-table"><thead><tr><th>المصدر</th><th>زيارات</th><th>طلبات</th><th>مبيعات</th></tr></thead><tbody>

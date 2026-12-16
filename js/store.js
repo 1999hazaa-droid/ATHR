@@ -64,6 +64,7 @@
         reviews: [],
         proof: null,
         top: [],
+        pairs: [],
         loaded: false,
         preview: false,
         isAdmin: false,
@@ -130,6 +131,7 @@
                 reviews: S.reviews,
                 proof: S.proof,
                 top: S.top,
+                pairs: S.pairs,
                 country: S.country,
                 cartQty,
                 isFav: (id) => favSet().has(id)
@@ -511,6 +513,23 @@
         } catch { /* المتجر يعمل بدونه */ }
     }
 
+    // منتجات اشتراها العملاء معاً فعلاً (معرّفات وعدد فقط) لاقتراحات «يكمل هذا المنتج»
+    async function loadPairs() {
+        try {
+            const cached = storage.get("athr_pairs", null);
+            if (cached && Array.isArray(cached.rows)) S.pairs = cached.rows;
+        } catch { /* ignore */ }
+        try {
+            const rows = await rest("rpc/bought_together", { method: "POST", body: { min_n: 2 }, timeout: 8000 });
+            if (!Array.isArray(rows)) return;
+            const clean = rows.map((r) => ({ a: r.a, b: r.b, n: Number(r.n) || 0 }));
+            storage.set("athr_pairs", { rows: clean, at: Date.now() });
+            if (JSON.stringify(clean) === JSON.stringify(S.pairs)) return;
+            S.pairs = clean;
+            S.ctx = null;
+        } catch { /* المتجر يعمل بدونه */ }
+    }
+
     // عند مغادرة الصفحة يلغي المتصفح الطلبات الجارية؛ هذا ليس خطأ
     let leavingPage = false;
     window.addEventListener("beforeunload", () => { leavingPage = true; });
@@ -851,6 +870,8 @@
 
         if (route.name === "product") { track("view"); const hp = findProduct(route.slug); if (hp) productHit("view", hp.id); }
         if (route.name === "checkout" && computeCart().count) track("checkout");
+        if (route.name === "cart" && computeCart().count) track("cart");
+        S.exitPage = route.name === "home" ? "home" : route.name === "product" ? "product" : route.name === "cart" ? "cart" : route.name === "checkout" ? "checkout" : route.name === "category" || route.name === "search" ? "shop" : "other";
         pixelRoute(route);
         adRoute(route);
         proofRoute(route.name);
@@ -2447,8 +2468,9 @@
 
     async function placeOrder(form) {
         if (placing) return;
+        track("csubmit");
         const ok = validateCheckout(form);
-        if (!ok) return;
+        if (!ok) { track("cerr"); return; }
         placing = true;
         try {
             await submitOrder(ok);
@@ -3481,6 +3503,15 @@
         if (p) pixelSend("AddToCart", [{ product: p, qty }]);
     }
 
+    // الصفحة التي غادر منها الزائر دون إتمام طلب (عدّاد مجهول، مرة لكل جلسة)
+    window.addEventListener("pagehide", () => {
+        try {
+            if (trackingOff() || session.get("athr_tr_order") || session.get("athr_tr_exit")) return;
+            session.set("athr_tr_exit", "1");
+            sendBeacon(`exit:${S.exitPage || "other"}`);
+        } catch { /* ignore */ }
+    });
+
     function track(stage) {
         if (trackingOff()) return;
         const key = `athr_tr_${stage}`;
@@ -3914,6 +3945,7 @@
         const country = (f.elements.country && f.elements.country.value) || S.country || "OM";
         const parsed = ATHR.parsePhone(f.elements.phone ? f.elements.phone.value : "", country);
         const mk = f.elements.marketing_ok;
+        if (parsed && parsed.valid) track("cphone");
         captureCart({ phone: parsed && parsed.valid ? ATHR.storePhone(parsed.local, country, country) : "", consent: Boolean(mk && mk.checked), country });
     }
     document.addEventListener("input", (e) => {
@@ -4524,5 +4556,6 @@
     track("visit");
     try { S.coupon = JSON.parse(session.get(KEYS.coupon) || "null"); } catch { S.coupon = null; }
     loadTop();
+    loadPairs();
     loadData().then(() => { captureCouponParam(); return checkAdmin(); });
 })();

@@ -2282,3 +2282,47 @@ as $$
 $$;
 revoke execute on function public.wa_customer_orders(text) from public, anon, authenticated;
 grant execute on function public.wa_customer_orders(text) to service_role;
+
+-- =====================================================
+-- تحسين التحويل ومتوسط الطلب: مراحل قياس إضافية + المنتجات المشتراة معاً (تجميع فقط بلا بيانات شخصية)
+-- نسخة الدالة السابقة محفوظة أعلاه (الإصدار 12). لا تغيير على أي جدول أو بيانات.
+-- =====================================================
+create or replace function public.track(k text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+    if k is null or k !~ '^((visit|view|add|checkout|order)(:(direct|google|instagram|tiktok|whatsapp|snapchat|facebook|x|offer|other))?|orderfail:(net|timeout|http|stock|other)|(cart|cphone|csubmit|cerr)|exit:(home|shop|product|cart|checkout|other))$' then
+        return;
+    end if;
+    insert into public.stats_daily (day, key, n)
+    values ((now() at time zone 'Asia/Muscat')::date, k, 1)
+    on conflict (day, key) do update set n = public.stats_daily.n + 1;
+end;
+$$;
+
+-- أزواج المنتجات التي تكررت في طلبين فعليين أو أكثر (معرّفات وعدد فقط)
+create or replace function public.bought_together(min_n int default 2)
+returns table(a text, b text, n int)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+    with o as (
+        select array(select distinct e->>'id' from jsonb_array_elements(items) e where e->>'id' is not null) ids
+        from public.orders
+        where hidden is not true and jsonb_typeof(items) = 'array'
+    )
+    select x, y, count(*)::int
+    from o, unnest(ids) x, unnest(ids) y
+    where x < y
+    group by x, y
+    having count(*) >= greatest(min_n, 2)
+    order by 3 desc
+    limit 200;
+$$;
+revoke execute on function public.bought_together(int) from public;
+grant execute on function public.bought_together(int) to anon, authenticated;

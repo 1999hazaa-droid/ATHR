@@ -81,7 +81,18 @@
             const key = g ? g[0].id : pr.id;
             sold.set(key, (sold.get(key) || 0) + (Number(r.units) || 0));
         });
+        // أزواج المنتجات المشتراة معاً فعلاً (من الطلبات الحقيقية، طلبان فأكثر)
+        const pairs = new Map();
+        (Array.isArray(o.pairs) ? o.pairs : []).forEach((r) => {
+            const n = Number(r && r.n) || 0;
+            if (!r || !byId.has(r.a) || !byId.has(r.b) || n < 2) return;
+            if (!pairs.has(r.a)) pairs.set(r.a, new Map());
+            if (!pairs.has(r.b)) pairs.set(r.b, new Map());
+            pairs.get(r.a).set(r.b, (pairs.get(r.a).get(r.b) || 0) + n);
+            pairs.get(r.b).set(r.a, (pairs.get(r.b).get(r.a) || 0) + n);
+        });
         return (V._ctx = {
+            pairs,
             cfg,
             products,
             categories,
@@ -1413,12 +1424,15 @@
             if (set.has(b.a)) partners.add(b.b);
             if (set.has(b.b)) partners.add(b.a);
         });
+        const together = new Map();
+        set.forEach((id) => { const m = v.pairs && v.pairs.get(id); if (m) m.forEach((n, other) => together.set(other, (together.get(other) || 0) + n)); });
         const avg = sources.reduce((s, p) => s + Number(p.price), 0) / sources.length;
         const scored = v.products
             .filter((p) => !set.has(p.id) && p.is_available !== false)
             .map((p) => {
                 let score = 0;
                 if (partners.has(p.id)) score += 1000;
+                if (together.has(p.id)) score += 500 + Math.min(together.get(p.id), 50);
                 if (sources.some((s) => s.category_id && s.category_id === p.category_id)) score += 100;
                 if (p.is_best_seller) score += 20;
                 if (sources.some((s) => s.color_id && s.color_id === p.color_id)) score += 5;
@@ -1586,6 +1600,8 @@
             .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
         const stats = V.reviewStats(list);
         const writeHref = ATHR.url.page("review", `p=${encodeURIComponent(p.slug || p.id)}`);
+        // بدون تقييمات حقيقية: لا نعرض قسماً فارغاً، فقط رابط صغير لكتابة أول تقييم
+        if (!stats) return `<p class="reviews-none"><a href="${writeHref}" rel="nofollow">${esc(t("اشتريته؟ اكتب أول تقييم"))}</a></p>`;
         return `<section class="section reviews-block" id="reviews" aria-labelledby="pr-t">
             <div class="section-head"><h2 id="pr-t">${esc(t("تقييمات العملاء"))}</h2></div>
             ${stats ? `<div class="rate-summary"><b>${stats.avg.toFixed(1)}</b>${V.stars(stats.avg)}<span>${esc(V.reviewCount(stats.count))}</span></div>
@@ -1611,7 +1627,6 @@
                     <div class="pdp-info">
                         ${V.pdpPerks(v, p)}
                         <div class="pdp-title"><h1>${esc(V.pname(p))}</h1>${V.favBtn(v, p)}</div>
-                        ${desc ? V.descHTML(desc) : ""}
                         ${stats ? `<a class="pdp-rate" href="#reviews">${V.stars(stats.avg)}<span>${stats.avg.toFixed(1)} · ${esc(V.reviewCount(stats.count))}</span></a>` : ""}
                         ${V.pdpPrice(v, p)}
                         ${V.pdpProof(v, p)}
@@ -1620,6 +1635,7 @@
                         ${V.buyBox(v, p)}
                         ${p.is_available === false ? "" : V.volumeTeaser(v)}
                         ${V.bundleOffers(v, p)}
+                        ${desc ? V.descHTML(desc) : ""}
                         ${V.deliveryBox(v, p)}
                         ${V.trust(v)}
                         ${p.video_url && ATHR.isUrl(p.video_url) ? `<div class="pdp-details">
