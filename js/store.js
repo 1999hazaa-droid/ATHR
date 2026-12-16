@@ -2329,24 +2329,39 @@
         };
 
         let saved = false;
-        for (let attempt = 0; attempt < 3 && !saved; attempt++) {
+        let netRetried = false;
+        let lastFail = "other";
+        for (let attempt = 0; attempt < 4 && !saved; attempt++) {
             try {
-                await rest("orders", { method: "POST", body: order, prefer: "return=minimal", timeout: 8000 });
+                await rest("orders", { method: "POST", body: order, prefer: "return=minimal", timeout: 15000 });
                 saved = true;
             } catch (error) {
-                if (String(error.code) === "23505" || error.status === 409) order.order_no = ATHR.newOrderNo();
-                else if (/^athr: stock\|/.test(String(error.message || ""))) {
+                if (String(error.code) === "23505" || error.status === 409) {
+                    // لو سبق وأعدنا المحاولة بسبب انقطاع، فالأرجح أن الطلب انحفظ فعلاً والرد ضاع: لا نكرره
+                    if (netRetried) { saved = true; break; }
+                    order.order_no = ATHR.newOrderNo();
+                } else if (/^athr: stock\|/.test(String(error.message || ""))) {
                     // الكمية نفدت أثناء الطلب: نوقف ونخبر الزبون بدل إرسال طلب لا يمكن تجهيزه
                     const [, name, left] = String(error.message).split("|");
                     const stockError = new Error("stock");
                     stockError.stock = { name, left: Number(left) || 0 };
                     throw stockError;
+                } else if (!error.status) {
+                    // انقطاع/بطء شبكة (شائع داخل متصفح إنستغرام): نعيد المحاولة بنفس رقم الطلب
+                    lastFail = error.name === "AbortError" ? "timeout" : "net";
+                    netRetried = true;
+                    console.warn("Order save retry:", error);
+                    await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
                 } else {
+                    lastFail = "http";
                     console.warn("Order save failed:", error);
-                    queueOrder(order);
                     break;
                 }
             }
+        }
+        if (!saved) {
+            queueOrder(order);
+            sendBeacon("orderfail:" + lastFail);
         }
 
         if (cfg.sales.remember_customer) {
