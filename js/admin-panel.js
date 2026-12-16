@@ -4730,6 +4730,7 @@
 
         if (d.a && /^an-/.test(d.a) && await anClick(d)) return;
         if (d.a && /^ad-/.test(d.a) && await adClick(d)) return;
+        if (d.a && /^sp-/.test(d.a) && await spClick(d)) return;
         if (d.a && /^mk-/.test(d.a) && await mktClick(d)) return;
         if (d.a && /^(offer|cust)-/.test(d.a) && await customersClick(d)) return;
         if (d.custKind) {
@@ -5688,7 +5689,7 @@
 
     function renderBook() {
         const pending = A.reviews.filter((r) => r.status === "pending").length;
-        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["ads", "📢 الإعلانات"], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
+        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["ads", "📢 الإعلانات"], ["support", `🎧 خدمة العملاء${((A.sp && A.sp.rows) || []).filter((x) => x.status === "new").length ? ` (${A.sp.rows.filter((x) => x.status === "new").length})` : ""}`], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
         root().innerHTML = `
             <div class="adm-shell">
                 <header class="adm-top">
@@ -5737,9 +5738,11 @@
         else if (A.book === "dash") renderDash();
         else if (A.book === "an") renderAnalytics();
         else if (A.book === "ads") renderAds();
+        else if (A.book === "support") renderSupportBook();
         else if (A.book === "customers") renderCustomers();
         else if (["carts", "camp", "tpl", "mkt"].includes(A.book)) mkRender(A.book);
         else renderOrdersList();
+        if (!(A.sp && A.sp.rows) && !(A.sp && A.sp.loading)) spLoad();
         if (!A.reviewsLoaded) loadReviews().then(() => { if (A.view === "orders") { const tab = $('[data-book="reviews"]'); const n = A.reviews.filter((r) => r.status === "pending").length; if (tab) tab.textContent = `التقييمات${n ? ` (${n})` : ""}`; } }).catch(() => {});
     }
 
@@ -7212,6 +7215,160 @@
     const AD_STATUS = { active: "نشطة", paused: "موقوفة", ended: "منتهية" };
     // حدود التصنيف في تقرير المنتجات (تظهر للمدير في «كيف تُحسب؟»)
     const AD_T = { roasGood: 2, minOrders: 3, minViews: 10, costShare: 0.2 };
+
+    // =====================================================
+    //  🎧 خدمة العملاء: تذاكر الدعم (استفسار / مشكلة / استبدال / استرجاع / ملاحظات)
+    //  العميل يرسلها من صفحة «الدعم» في المتجر عبر دالة آمنة، وتظهر هنا للإدارة فقط
+    // =====================================================
+    const SP_TYPES = { inquiry: "استفسار", issue: "مشكلة في الطلب", exchange: "استبدال", return: "استرجاع", feedback: "ملاحظات" };
+    const SP_STATUS = { new: "جديدة", in_progress: "قيد المعالجة", resolved: "تمت المعالجة", closed: "مغلقة" };
+    const SP_PRIO = { high: "عالية", normal: "عادية", low: "منخفضة" };
+    // ردود جاهزة بدون أي وعود بمواعيد أو شروط جديدة؛ عدّل النص قبل الإرسال لو تبي
+    const SP_REPLIES = [
+        ["استلمنا طلبك", "هلا {name}، وصلنا طلبك رقم {ticket}{order}. نراجعه ونرد عليك بأقرب وقت. شكراً لتواصلك مع {store}."],
+        ["حالة الطلب", "هلا {name}، تقدر تتابع حالة طلبك من صفحة «تتبع طلبي» في المتجر برقم الطلب وجوالك. لو عندك أي استفسار نحن حاضرين."],
+        ["مشكلة بالمنتج", "نعتذر لك {name} عن الإزعاج. فضلاً أرسل لنا صورة واضحة للمنتج والتغليف{order} وبنراجعها معك."],
+        ["استبدال/استرجاع", "هلا {name}، استلمنا طلبك{order}. نراجعه حسب سياسة المتجر المنشورة في صفحة «الاستبدال والاسترجاع» ونتواصل معك."],
+        ["عن الهدايا", "هلا {name}، تقدر تختار الإهداء وكتابة رسالة الهدية أثناء إتمام الطلب. لو تبي ترتيب معيّن للهدية اكتب لنا التفاصيل."],
+        ["تمت المعالجة", "هلا {name}، تمت معالجة طلبك رقم {ticket}. شكراً لصبرك، وإذا بقي أي شي نحن حاضرين."]
+    ];
+    function spState() {
+        if (!A.sp) A.sp = { rows: null, loading: false, err: "", f: "open", t: "all", q: "" };
+        return A.sp;
+    }
+    async function spLoad() {
+        const D = spState();
+        if (D.loading) return;
+        D.loading = true;
+        D.err = "";
+        try {
+            const { data, error } = await sb.from("support_tickets").select("*").order("created_at", { ascending: false }).limit(1000);
+            if (error) throw error;
+            D.rows = data || [];
+        } catch { D.err = "تعذّر تحميل طلبات الدعم، تأكد من الاتصال."; }
+        D.loading = false;
+        spTabBadge();
+        if (A.view === "orders" && A.book === "support") renderSupportBook();
+    }
+    function spTabBadge() {
+        const D = spState();
+        const n = (D.rows || []).filter((r) => r.status === "new").length;
+        const tab = $('[data-book="support"]');
+        if (tab) tab.textContent = `🎧 خدمة العملاء${n ? ` (${n})` : ""}`;
+    }
+    const spWhen = (iso) => { try { return muscatTime(iso); } catch { return ""; } };
+    function spCard(r) {
+        return `<button class="sp-card p-${esc(r.priority)}" type="button" data-a="sp-open" data-sp-id="${esc(r.id)}">
+            <span class="sp-top"><b>${esc(r.ticket_no)}</b><span class="sp-badge s-${esc(r.status)}">${esc(SP_STATUS[r.status] || r.status)}</span>${r.priority === "high" ? `<span class="sp-badge hi">أولوية عالية</span>` : ""}</span>
+            <span class="sp-mid">${esc(SP_TYPES[r.type] || r.type)}${r.order_no ? ` · ${esc(r.order_no)}${r.verified ? " ✔" : ""}` : ""} · ${esc(r.name || "بدون اسم")}</span>
+            <span class="sp-msg">${esc(String(r.message).slice(0, 110))}</span>
+            <small>${esc(spWhen(r.created_at))}</small></button>`;
+    }
+    function renderSupportBook() {
+        const body = $("#ordersBody");
+        if (!body || A.book !== "support") return;
+        const D = spState();
+        if (!D.rows) {
+            body.innerHTML = D.err ? `<div class="adm-empty">${esc(D.err)} <button class="ab-mini" type="button" data-a="sp-reload">إعادة المحاولة</button></div>` : `<div class="adm-empty">جاري تحميل طلبات الدعم...</div>`;
+            if (!D.loading && !D.err) spLoad();
+            return;
+        }
+        const rows = D.rows;
+        const open = rows.filter((r) => r.status === "new" || r.status === "in_progress");
+        const q = D.q.trim().toLowerCase();
+        const prioRank = { high: 0, normal: 1, low: 2 };
+        let list = rows.filter((r) => (D.f === "all" ? true : D.f === "open" ? r.status === "new" || r.status === "in_progress" : r.status === D.f) && (D.t === "all" || r.type === D.t)
+            && (!q || [r.ticket_no, r.order_no, r.name, r.phone, r.message].some((x) => String(x || "").toLowerCase().includes(q))));
+        if (D.f === "open") list = list.slice().sort((a, b) => (a.status === "new" ? 0 : 1) - (b.status === "new" ? 0 : 1) || prioRank[a.priority] - prioRank[b.priority] || new Date(a.created_at) - new Date(b.created_at));
+        const byType = Object.entries(SP_TYPES).map(([k, l]) => [l, rows.filter((r) => r.type === k).length]).filter((x) => x[1]).sort((a, b) => b[1] - a[1]);
+        const kpi = (l, v, c = "") => `<div class="dash-k ${c}"><small>${l}</small><b>${v}</b></div>`;
+        const chip = (k, l, attr) => `<button class="chip${(attr === "f" ? D.f : D.t) === k ? " on" : ""}" type="button" data-a="sp-filter" data-sp-${attr}="${k}">${l}</button>`;
+        body.innerHTML = `<div class="sp">
+            <div class="dash-kpis">${kpi("جديدة", rows.filter((r) => r.status === "new").length, "warn")}${kpi("قيد المعالجة", rows.filter((r) => r.status === "in_progress").length)}${kpi("تمت معالجتها", rows.filter((r) => r.status === "resolved" || r.status === "closed").length)}${kpi("الإجمالي", rows.length)}</div>
+            <p class="adm-note">العميل يرسل طلبه من صفحة «الدعم» ويتابع حالته من «تتبع طلبي». الردّ الذي تكتبه في خانة «رد يظهر للعميل» يظهر له في صفحة التتبع. التواصل عبر واتساب يتم يدوياً من عندك بزر الرد.</p>
+            <input class="ai" id="spQ" type="search" placeholder="بحث: رقم، اسم، جوال، نص" value="${esc(D.q)}">
+            <div class="chips">${chip("open", `المفتوحة (${open.length})`, "f")}${chip("new", "جديدة", "f")}${chip("in_progress", "قيد المعالجة", "f")}${chip("resolved", "تمت", "f")}${chip("closed", "مغلقة", "f")}${chip("all", "الكل", "f")}</div>
+            <div class="chips">${chip("all", "كل الأنواع", "t")}${Object.entries(SP_TYPES).map(([k, l]) => chip(k, l, "t")).join("")}</div>
+            ${list.length ? `<div class="sp-list">${list.slice(0, 150).map(spCard).join("")}</div>` : `<div class="adm-empty">ما فيه طلبات بهذا الفلتر.</div>`}
+            <h3 class="bk-title">📊 أكثر ما يتكرر</h3>
+            ${byType.length ? `<ul class="sp-rep">${byType.map(([l, n]) => `<li><span>${esc(l)}</span><b>${n}</b></li>`).join("")}</ul>` : `<p class="adm-muted">لا توجد بيانات بعد.</p>`}
+        </div>`;
+    }
+    function openSpSheet(id) {
+        const D = spState();
+        const r = (D.rows || []).find((x) => x.id === id);
+        if (!r) return;
+        const log = Array.isArray(r.log) ? r.log : [];
+        const first = String(r.name || "").split(" ")[0] || "عميلنا الكريم";
+        const store = ATHR.storeName(cfg()) || "روا";
+        openOrderSheet(`${offerSheetHead(`🎧 ${r.ticket_no}`)}
+            <div class="af-stack" data-sp-sheet="${esc(r.id)}">
+                <div class="adm-note"><b>${esc(SP_TYPES[r.type] || r.type)}</b>${r.order_no ? ` · طلب ${esc(r.order_no)} ${r.verified ? "✔ مطابق لجوال الطلب" : ""}` : ""}<br>${esc(r.name || "بدون اسم")} · <span dir="ltr">${esc(r.phone)}</span><br><small>${esc(spWhen(r.created_at))}</small></div>
+                <p class="sp-full">${esc(r.message)}</p>
+                <div class="two">
+                    <label class="af"><span>الحالة</span><select class="ai" id="spStatus">${Object.entries(SP_STATUS).map(([k, l]) => `<option value="${k}"${r.status === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+                    <label class="af"><span>الأولوية</span><select class="ai" id="spPrio">${Object.entries(SP_PRIO).map(([k, l]) => `<option value="${k}"${r.priority === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+                </div>
+                <label class="af"><span>رد يظهر للعميل في «تتبع طلبي»</span><textarea class="ai" id="spReply" rows="3" maxlength="1000" placeholder="اتركه فاضي لو ما تبي تعرض رد">${esc(r.public_reply || "")}</textarea></label>
+                <label class="af"><span>ملاحظة داخلية (للإدارة فقط)</span><textarea class="ai" id="spNote" rows="2" maxlength="500" placeholder="تنحفظ في سجل التذكرة"></textarea></label>
+                <div class="af"><span>ردود جاهزة (تُنسخ لحقل الرد أو واتساب)</span><div class="chips">${SP_REPLIES.map((x, i) => `<button class="chip" type="button" data-a="sp-tpl" data-sp-i="${i}">${esc(x[0])}</button>`).join("")}</div></div>
+                <button class="ab ab-primary ab-block" type="button" data-a="sp-save" data-sp-id="${esc(r.id)}">حفظ</button>
+                <button class="ab ab-soft ab-block" type="button" data-a="sp-wa" data-sp-id="${esc(r.id)}">💬 رد عبر واتساب (يفتح الرسالة جاهزة)</button>
+                <h3 class="bk-title">سجل التذكرة</h3>
+                <ul class="sp-log">${log.slice().reverse().map((x) => `<li><small>${esc(spWhen(x.at))} · ${x.by === "customer" ? "العميل" : "الإدارة"}</small><span>${esc(x.text)}</span></li>`).join("") || "<li>—</li>"}</ul>
+                <span hidden id="spCtx" data-first="${esc(first)}" data-store="${esc(store)}"></span>
+            </div>`);
+    }
+    function spFill(i, r) {
+        const first = String(r.name || "").split(" ")[0] || "عميلنا الكريم";
+        const store = ATHR.storeName(cfg()) || "روا";
+        return SP_REPLIES[i][1].replace("{name}", first).replace("{ticket}", r.ticket_no).replace("{order}", r.order_no ? ` بخصوص الطلب ${r.order_no}` : "").replace("{store}", store);
+    }
+    async function spClick(d) {
+        const D = spState();
+        const row = () => (D.rows || []).find((x) => x.id === d.spId);
+        switch (d.a) {
+            case "sp-reload": D.err = ""; D.rows = null; renderSupportBook(); return true;
+            case "sp-filter": if (d.spF) D.f = d.spF; if (d.spT) D.t = d.spT; renderSupportBook(); return true;
+            case "sp-open": openSpSheet(d.spId); return true;
+            case "sp-tpl": {
+                const id = ($("[data-sp-sheet]") || {}).dataset ? $("[data-sp-sheet]").dataset.spSheet : "";
+                const r = (D.rows || []).find((x) => x.id === id);
+                if (r && $("#spReply")) $("#spReply").value = spFill(Number(d.spI), r);
+                return true;
+            }
+            case "sp-wa": {
+                const r = row();
+                if (!r) return true;
+                const text = ($("#spReply") && $("#spReply").value.trim()) || spFill(0, r);
+                window.open(ATHR.waLink(ATHR.customerWhatsapp(r.phone, "OM"), text), "_blank", "noopener");
+                return true;
+            }
+            case "sp-save": {
+                const r = row();
+                if (!r) return true;
+                const status = $("#spStatus").value, priority = $("#spPrio").value;
+                const reply = $("#spReply").value.trim() || null;
+                const note = $("#spNote").value.trim();
+                const log = Array.isArray(r.log) ? r.log.slice() : [];
+                const at = new Date().toISOString();
+                if (status !== r.status) log.push({ at, by: "admin", text: `تغيير الحالة إلى «${SP_STATUS[status]}»` });
+                if (priority !== r.priority) log.push({ at, by: "admin", text: `الأولوية: ${SP_PRIO[priority]}` });
+                if (reply !== (r.public_reply || null) && reply) log.push({ at, by: "admin", text: `رد للعميل: ${reply}` });
+                if (note) log.push({ at, by: "admin", text: `ملاحظة داخلية: ${note}` });
+                const { data, error } = await sb.from("support_tickets").update({ status, priority, public_reply: reply, log, updated_at: at }).eq("id", r.id).select("*").single();
+                if (error) { toast("تعذّر الحفظ، حاول مرة ثانية"); return true; }
+                Object.assign(r, data);
+                logAdmin("تحديث تذكرة دعم", r.ticket_no, `${SP_STATUS[status]}`);
+                closeSheet();
+                spTabBadge();
+                renderSupportBook();
+                toast("انحفظ ✓");
+                return true;
+            }
+        }
+        return false;
+    }
 
     function adState() {
         if (!A.ad) A.ad = { p: "30", from: "", to: "", camps: null, stats: null, capi: null, loading: false, err: "", gran: "day", edit: null, link: null, plat: "all", capiStatus: null };

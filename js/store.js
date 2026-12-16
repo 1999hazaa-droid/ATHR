@@ -718,7 +718,10 @@
             case "checkout":
             case "shipping":
             case "privacy":
+            case "returns":
                 return { name: a };
+            case "track": return { name: "track", o: (params.get("o") || "").slice(0, 20) };
+            case "support": return { name: "support", o: (params.get("o") || "").slice(0, 20), t: params.get("t") || "" };
             case "done": return { name: "done", no: params.get("no") || "" };
             case "review": return { name: "review", p: params.get("p") || "", o: params.get("o") || "" };
             case "search": return { name: "search", q: (params.get("q") || "").slice(0, 80), f: V.parseFilters(params), sort: ["rel", "best", "new", "asc", "desc"].includes(params.get("sort")) ? params.get("sort") : "" };
@@ -798,6 +801,9 @@
             case "points": navigate(BASE, { replace: true }); return;
             case "shipping": view.innerHTML = V.shipping(v()); break;
             case "privacy": view.innerHTML = V.privacy(v()); break;
+            case "returns": view.innerHTML = V.returns(v()); break;
+            case "track": renderTrack(route); break;
+            case "support": renderSupport(route); break;
             case "cart": renderCart(); break;
             case "checkout": renderCheckout(); break;
             case "done": renderDone(route.no); break;
@@ -812,7 +818,7 @@
         renderBuyBar();
         renderCartFloat();
         const float = $("#waFloat");
-        float.classList.toggle("off", ["product", "cart", "checkout", "done", "review", "gift"].includes(route.name));
+        float.classList.toggle("off", ["product", "cart", "checkout", "done", "review", "gift", "track", "support"].includes(route.name));
         const input = $("#searchInput");
         if (route.name === "search" && document.activeElement !== input) input.value = route.q;
         if (route.name !== "search" && !hydrate && document.activeElement !== input) input.value = "";
@@ -2818,6 +2824,7 @@
                 </div>
                 ${giftDoneHTML(order, code)}
                 ${loyaltyDoneHTML(order)}
+                <p class="muted" style="text-align:center"><a href="${ATHR.url.page("track", `o=${encodeURIComponent(order.order_no)}`)}">${esc(t("تتبع حالة طلبك"))}</a></p>
                 <div class="panel">
                     <h2>${esc(t("ملخص الطلب"))}</h2>
                     <div class="rows">
@@ -2865,25 +2872,39 @@
         }
         const chosen = route.p ? findProduct(route.p) : null;
         const saved = storage.get(KEYS.customer, null) || {};
-        const options = vv.products.map((p) => `<option value="${esc(p.id)}"${chosen && chosen.id === p.id ? " selected" : ""}>${esc(V.label(vv, p))}</option>`).join("");
+        const last = storage.get(KEYS.lastOrder, null);
+        const lo = last && last.order ? last.order : null;
+        const orderNo = /^[A-Z]{1,4}-[0-9A-Z]{3,10}$/.test(route.o) ? route.o : (lo ? lo.order_no : "");
+        const known = lo && lo.order_no === orderNo ? lo : null;
+        const pool = known ? known.items.map((it) => productById(it.id)).filter(Boolean) : vv.products;
+        const options = pool.map((p) => `<option value="${esc(p.id)}"${chosen && chosen.id === p.id ? " selected" : ""}>${esc(V.label(vv, p))}</option>`).join("");
         $("#view").innerHTML = `<div class="wrap page review-page">
             <h1>${esc(t("قيّم تجربتك مع {name}", { name: ATHR.storeName(C()) }))}</h1>
-            <p class="muted">${esc(t("رأيك يساعد غيرك يختار، ويساعدنا نتحسن. يظهر تقييمك بعد مراجعته."))}</p>
+            <p class="muted">${esc(t("التقييم لمن استلم طلبه فقط، حتى تبقى التقييمات حقيقية. يظهر تقييمك بعد مراجعته."))}</p>
             ${chosen ? `<div class="review-product">${miniItem(chosen, { action: "none" })}</div>` : ""}
             <form class="panel form" id="reviewForm" novalidate>
-                ${field("product", t("المنتج (اختياري)"), `<select class="input" name="product"><option value="">${esc(t("تقييم عام للمتجر"))}</option>${options}</select>`)}
+                ${field("order_no", t("رقم الطلب"), `<input class="input" name="order_no" value="${esc(orderNo)}" placeholder="RO-12345" autocomplete="off" dir="ltr" maxlength="20">`)}
+                ${field("phone", t("رقم الجوال المسجّل في الطلب"), `<input class="input" name="phone" type="tel" inputmode="tel" value="${esc(known ? known.phone || "" : "")}" autocomplete="tel" dir="ltr" maxlength="20">`)}
+                ${field("product", t("المنتج"), `<select class="input" name="product"><option value="">${esc(t("تقييم عام للطلب"))}</option>${options}</select>`)}
                 <fieldset class="rate-input" aria-label="${esc(t("التقييم"))}">
                     <legend>${esc(t("تقييمك"))}</legend>
                     ${[5, 4, 3, 2, 1].map((n) => `<input type="radio" name="rating" id="rate${n}" value="${n}"${n === 5 ? " checked" : ""}><label for="rate${n}" title="${esc(t("{r} من 5", { r: n }))}">★</label>`).join("")}
                 </fieldset>
                 ${field("name", t("اسمك"), `<input class="input" name="name" maxlength="60" value="${esc(saved.name ? saved.name.split(" ")[0] : "")}" autocomplete="given-name">`, esc(t("يظهر الاسم الأول فقط.")))}
                 ${field("text", t("رأيك"), `<textarea class="input" name="text" rows="4" maxlength="1000" placeholder="${esc(t("كيف كانت الجودة والتغليف والتوصيل؟"))}"></textarea>`)}
-                <input type="hidden" name="order_no" value="${esc(/^[A-Z]{1,4}-[0-9A-Z]{3,10}$/.test(route.o) ? route.o : "")}">
                 <p class="err" id="reviewErr" role="alert"></p>
                 <button class="btn btn-primary btn-block" type="submit" id="reviewSend">${esc(t("إرسال التقييم"))}</button>
             </form>
         </div>`;
     }
+
+    const REVIEW_ERR = {
+        order_mismatch: "رقم الطلب أو الجوال غير مطابق.",
+        not_delivered: "تقدر تقيّم بعد تسليم طلبك.",
+        product_not_in_order: "هذا المنتج مو ضمن هذا الطلب.",
+        duplicate: "سبق وقيّمت هذا المنتج لهذا الطلب. شكراً لك!",
+        bad_input: "تأكد من الاسم والرأي (سطر على الأقل)."
+    };
 
     async function sendReview(form) {
         const values = Object.fromEntries(new FormData(form).entries());
@@ -2893,23 +2914,182 @@
         const rating = Math.max(1, Math.min(5, Number(values.rating) || 5));
         if (name.length < 2) { err.textContent = t("اكتب اسمك (حرفان على الأقل)."); return; }
         if (text.length < 3) { err.textContent = t("اكتب رأيك في سطر على الأقل."); return; }
+        if (!String(values.order_no || "").trim() || String(values.phone || "").replace(/\D/g, "").length < 8) { err.textContent = t("اكتب رقم الطلب ورقم الجوال المسجّل به."); return; }
         const btn = $("#reviewSend");
         btn.disabled = true;
         btn.textContent = t("جاري الإرسال...");
         try {
-            await rest("reviews", {
+            const out = await rest("rpc/review_submit", {
                 method: "POST",
-                prefer: "return=minimal",
-                body: { product_id: values.product || null, order_no: values.order_no || null, name: name.slice(0, 60), rating, text: text.slice(0, 1000), status: "pending" }
+                body: { p_order_no: String(values.order_no).trim().toUpperCase(), p_phone: String(values.phone).trim(), p_product: values.product || null, p_name: name.slice(0, 60), p_rating: rating, p_text: text.slice(0, 1000) }
             });
+            if (out && out.error) {
+                err.textContent = t(REVIEW_ERR[out.error] || "تعذر الإرسال، حاول مرة أخرى.");
+                btn.disabled = false;
+                btn.textContent = t("إرسال التقييم");
+                return;
+            }
             renderReview(S.route, { sent: true });
             window.scrollTo({ top: 0, left: 0, behavior: "instant" });
         } catch (error) {
-            console.warn(error);
+            console.warn("review failed");
             err.textContent = t("تعذر الإرسال. تأكد من الإنترنت وحاول مرة أخرى.");
             btn.disabled = false;
             btn.textContent = t("إرسال التقييم");
         }
+    }
+
+    // =====================================================
+    // خدمة العملاء: تتبع الطلب، الدعم، الاستبدال
+    // الحالات المعروضة هي حالات الطلب الفعلية في لوحة التحكم فقط (جديد / جاري التجهيز / تم التسليم)
+    // =====================================================
+    const TRACK_STEPS = [["new", "تم استلام الطلب"], ["preparing", "قيد التجهيز"], ["delivered", "تم التسليم"]];
+    const TICKET_TYPES = { inquiry: "استفسار", issue: "مشكلة في الطلب", exchange: "طلب استبدال", return: "طلب استرجاع", feedback: "ملاحظات عن تجربة الشراء والتوصيل" };
+    const TICKET_STATUS = { new: "تم الاستلام", in_progress: "قيد المعالجة", resolved: "تمت المعالجة", closed: "مغلقة" };
+    const fmtDate = (x) => { try { return new Date(x).toLocaleDateString("ar-OM-u-nu-latn", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Muscat" }); } catch { return ""; } };
+
+    function renderTrack(route) {
+        const last = storage.get(KEYS.lastOrder, null);
+        const lo = last && last.order ? last.order : null;
+        const no = /^[A-Z]{1,4}-[0-9A-Z]{3,10}$/.test((route.o || "").toUpperCase()) ? route.o.toUpperCase() : (lo ? lo.order_no : "");
+        const known = lo && lo.order_no === no ? lo : null;
+        $("#view").innerHTML = `<div class="wrap page trk-page">
+            <h1>${esc(t("تتبع طلبي"))}</h1>
+            <p class="muted">${esc(t("اكتب رقم طلبك ورقم الجوال المسجّل به. تقدر تكتب رقم متابعة الدعم (SP-…) لمعرفة حالة طلب الدعم."))}</p>
+            <form class="panel form" id="trackForm" novalidate>
+                ${field("no", t("رقم الطلب أو رقم المتابعة"), `<input class="input" name="no" value="${esc(no)}" placeholder="RO-12345" dir="ltr" autocomplete="off" maxlength="20">`)}
+                ${field("phone", t("رقم الجوال"), `<input class="input" name="phone" type="tel" inputmode="tel" value="${esc(known ? known.phone || "" : "")}" dir="ltr" autocomplete="tel" maxlength="20">`)}
+                <p class="err" id="trackErr" role="alert"></p>
+                <button class="btn btn-primary btn-block" type="submit" id="trackSend">${esc(t("عرض الحالة"))}</button>
+            </form>
+            <div id="trackOut"></div>
+        </div>`;
+    }
+
+    function supportWaLink(text) {
+        const cfg = C();
+        return ATHR.isValidWhatsapp(cfg.order.whatsapp) ? ATHR.waLink(cfg.order.whatsapp, text) : "";
+    }
+
+    function ticketCard(x) {
+        return `<div class="trk-ticket"><div class="trk-t-head"><b>${esc(x.ticket_no)}</b><span class="trk-badge s-${esc(x.status)}">${esc(t(TICKET_STATUS[x.status] || x.status))}</span></div>
+            <span class="muted">${esc(t(TICKET_TYPES[x.type] || x.type))} · ${esc(fmtDate(x.created_at))}</span>
+            ${x.public_reply ? `<p class="trk-reply">${esc(x.public_reply)}</p>` : ""}</div>`;
+    }
+
+    async function sendTrack(form) {
+        const values = Object.fromEntries(new FormData(form).entries());
+        const err = $("#trackErr");
+        const out = $("#trackOut");
+        const no = String(values.no || "").trim().toUpperCase();
+        const phone = String(values.phone || "").trim();
+        err.textContent = "";
+        if (!no || phone.replace(/\D/g, "").length < 8) { err.textContent = t("اكتب رقم الطلب ورقم الجوال المسجّل به."); return; }
+        const btn = $("#trackSend");
+        btn.disabled = true;
+        btn.textContent = t("جاري البحث...");
+        try {
+            if (/^SP-/.test(no)) {
+                const x = await rest("rpc/support_status", { method: "POST", body: { p_ticket_no: no, p_phone: phone } });
+                out.innerHTML = x ? `<div class="panel">${ticketCard(x)}${x.order_no ? `<p><a href="${ATHR.url.page("track", `o=${encodeURIComponent(x.order_no)}`)}">${esc(t("عرض الطلب {no}", { no: x.order_no }))}</a></p>` : ""}</div>` : `<div class="panel"><p>${esc(t("ما لقينا طلب بهذه البيانات. تأكد من الرقم والجوال."))}</p></div>`;
+            } else {
+                const o = await rest("rpc/order_track", { method: "POST", body: { p_no: no, p_phone: phone } });
+                if (!o) {
+                    out.innerHTML = `<div class="panel"><p>${esc(t("ما لقينا طلب بهذه البيانات. تأكد من رقم الطلب والجوال، أو تواصل معنا."))}</p>${supportWaLink(`مرحباً، أبي أستفسر عن طلب رقم ${no}`) ? `<a class="btn btn-wa btn-block" target="_blank" rel="noopener" href="${esc(supportWaLink(`مرحباً، أبي أستفسر عن طلب رقم ${no}`))}">${V.waIcon()}${esc(t("تواصل عبر واتساب"))}</a>` : ""}</div>`;
+                } else {
+                    const idx = Math.max(0, TRACK_STEPS.findIndex(([k]) => k === o.status));
+                    const known = TRACK_STEPS.some(([k]) => k === o.status);
+                    out.innerHTML = `<div class="panel trk-card">
+                        <div class="trk-head"><div><span class="muted">${esc(t("رقم الطلب"))}</span><b class="order-no">${esc(o.order_no)}</b></div><span class="muted">${esc(fmtDate(o.created_at))}</span></div>
+                        ${known ? `<ol class="trk-steps">${TRACK_STEPS.map(([k, label], i) => `<li class="${i < idx ? "done" : i === idx ? "now" : ""}"><span class="dot"></span><span>${esc(t(label))}</span></li>`).join("")}</ol>` : `<p>${esc(t("حالة الطلب غير متاحة حالياً. تواصل معنا للتأكد."))}</p>`}
+                        <div class="rows">${(o.items || []).map((it) => `<div class="row"><span>${esc(it.name)} × ${Number(it.qty) || 1}</span></div>`).join("")}
+                            <div class="row"><span>${esc(t("الإجمالي"))}</span><b>${money(o.total)}</b></div>
+                            ${o.delivery_name ? `<div class="row"><span>${esc(t("التوصيل"))}</span><span>${esc(o.delivery_name)}</span></div>` : ""}
+                            ${o.payment_name ? `<div class="row"><span>${esc(t("الدفع"))}</span><span>${esc(o.payment_name)}</span></div>` : ""}</div>
+                        ${(o.tickets || []).length ? `<h2>${esc(t("طلبات الدعم لهذا الطلب"))}</h2>${o.tickets.map(ticketCard).join("")}` : ""}
+                        <div class="trk-actions">
+                            <a class="btn btn-primary" href="${ATHR.url.page("support", `o=${encodeURIComponent(o.order_no)}&t=issue`)}">${esc(t("أبلغ عن مشكلة"))}</a>
+                            <a class="btn btn-ghost" href="${ATHR.url.page("support", `o=${encodeURIComponent(o.order_no)}&t=exchange`)}">${esc(t("استبدال أو استرجاع"))}</a>
+                            ${o.status === "delivered" ? `<a class="btn btn-ghost" href="${ATHR.url.page("review", `o=${encodeURIComponent(o.order_no)}`)}">${esc(t("قيّم تجربتك"))}</a>` : ""}
+                            ${supportWaLink(`مرحباً، استفسار عن طلب رقم ${o.order_no}`) ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="${esc(supportWaLink(`مرحباً، استفسار عن طلب رقم ${o.order_no}`))}">${V.waIcon()}${esc(t("واتساب"))}</a>` : ""}
+                        </div></div>`;
+                }
+            }
+        } catch (error) {
+            console.warn("track failed");
+            err.textContent = t("تعذر الاتصال. حاول مرة أخرى بعد قليل.");
+        }
+        btn.disabled = false;
+        btn.textContent = t("عرض الحالة");
+    }
+
+    function renderSupport(route, { ticket = null } = {}) {
+        const cfg = C();
+        if (ticket) {
+            const msg = `مرحباً، قدّمت طلب دعم رقم ${ticket.no}${ticket.order ? ` بخصوص الطلب ${ticket.order}` : ""}`;
+            $("#view").innerHTML = `<div class="wrap thanks">
+                <div class="thanks-head"><div class="check">${V.icon.check}</div><h1>${esc(t("وصلنا طلبك"))}</h1>
+                <span class="muted">${esc(t("رقم المتابعة"))}</span><span class="order-no">${esc(ticket.no)}</span>
+                <p class="muted">${esc(t("احتفظ بالرقم. تقدر تتابع حالة طلبك من «تتبع طلبي» بالرقم وجوالك."))}</p></div>
+                ${supportWaLink(msg) ? `<a class="btn btn-wa btn-block" target="_blank" rel="noopener" href="${esc(supportWaLink(msg))}">${V.waIcon()}${esc(t("أرسل الرقم لنا عبر واتساب"))}</a>` : ""}
+                <a class="btn btn-primary btn-block" href="${ATHR.url.page("track")}">${esc(t("تتبع طلبي"))}</a>
+                <a class="btn btn-ghost btn-block" href="${BASE}">${esc(t("العودة للمتجر"))}</a></div>`;
+            return;
+        }
+        const last = storage.get(KEYS.lastOrder, null);
+        const lo = last && last.order ? last.order : null;
+        const saved = storage.get(KEYS.customer, null) || {};
+        const no = /^[A-Z]{1,4}-[0-9A-Z]{3,10}$/.test((route.o || "").toUpperCase()) ? route.o.toUpperCase() : (lo ? lo.order_no : "");
+        const known = lo && lo.order_no === no ? lo : null;
+        const type = TICKET_TYPES[route.t] ? route.t : "inquiry";
+        $("#view").innerHTML = `<div class="wrap page trk-page">
+            <h1>${esc(t("الدعم والمساعدة"))}</h1>
+            <p class="muted">${esc(t("اختر نوع طلبك واكتب التفاصيل، ونرد عليك. المشاكل والاستبدال تتطلب رقم الطلب."))}</p>
+            <form class="panel form" id="supportForm" novalidate>
+                ${field("type", t("نوع الطلب"), `<select class="input" name="type">${Object.entries(TICKET_TYPES).map(([k, l]) => `<option value="${k}"${k === type ? " selected" : ""}>${esc(t(l))}</option>`).join("")}</select>`)}
+                ${field("order_no", t("رقم الطلب"), `<input class="input" name="order_no" value="${esc(no)}" placeholder="RO-12345" dir="ltr" autocomplete="off" maxlength="20">`, esc(t("اختياري للاستفسارات العامة")))}
+                ${field("phone", t("رقم الجوال"), `<input class="input" name="phone" type="tel" inputmode="tel" value="${esc(known ? known.phone || "" : "")}" dir="ltr" autocomplete="tel" maxlength="20">`)}
+                ${field("name", t("اسمك"), `<input class="input" name="name" maxlength="60" value="${esc(saved.name ? saved.name.split(" ")[0] : "")}" autocomplete="given-name">`)}
+                ${field("message", t("التفاصيل"), `<textarea class="input" name="message" rows="5" maxlength="1500" placeholder="${esc(t("اشرح لنا باختصار، وإذا في تلف اذكر ذلك وجهّز صور المنتج."))}"></textarea>`)}
+                <p class="err" id="supportErr" role="alert"></p>
+                <button class="btn btn-primary btn-block" type="submit" id="supportSend">${esc(t("إرسال الطلب"))}</button>
+            </form>
+            ${ATHR.isValidWhatsapp(cfg.order.whatsapp) ? `<p class="muted" style="text-align:center">${esc(t("تفضّل واتساب؟"))} <a href="${esc(ATHR.waLink(cfg.order.whatsapp))}" target="_blank" rel="noopener">${esc(t("راسلنا مباشرة"))}</a></p>` : ""}
+        </div>`;
+    }
+
+    const SUPPORT_ERR = {
+        bad_phone: "اكتب رقم جوال صحيح.",
+        bad_message: "اكتب التفاصيل (3 أحرف على الأقل).",
+        order_required: "اكتب رقم الطلب لهذا النوع من الطلبات.",
+        order_mismatch: "رقم الطلب أو الجوال غير مطابق.",
+        too_many: "أرسلت طلبات كثيرة، حاول بعد ساعة أو راسلنا على واتساب."
+    };
+
+    async function sendSupport(form) {
+        const values = Object.fromEntries(new FormData(form).entries());
+        const err = $("#supportErr");
+        const btn = $("#supportSend");
+        err.textContent = "";
+        btn.disabled = true;
+        btn.textContent = t("جاري الإرسال...");
+        try {
+            const out = await rest("rpc/support_create", {
+                method: "POST",
+                body: { p_order_no: String(values.order_no || "").trim().toUpperCase() || null, p_phone: String(values.phone || "").trim(), p_name: String(values.name || "").trim().slice(0, 60), p_type: values.type, p_message: String(values.message || "").trim().slice(0, 1500) }
+            });
+            if (out && out.ticket_no) {
+                renderSupport(S.route, { ticket: { no: out.ticket_no, order: String(values.order_no || "").trim().toUpperCase() } });
+                window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+                return;
+            }
+            err.textContent = t(SUPPORT_ERR[out && out.error] || "تعذر الإرسال، حاول مرة أخرى.");
+        } catch (error) {
+            console.warn("support failed");
+            err.textContent = t("تعذر الإرسال. تأكد من الإنترنت وحاول مرة أخرى.");
+        }
+        btn.disabled = false;
+        btn.textContent = t("إرسال الطلب");
     }
 
     // =====================================================
@@ -3730,6 +3910,12 @@
         if (f.id === "checkoutForm") {
             e.preventDefault();
             afterReady(() => placeOrder(f));
+        } else if (f.id === "trackForm") {
+            e.preventDefault();
+            sendTrack(f);
+        } else if (f.id === "supportForm") {
+            e.preventDefault();
+            sendSupport(f);
         } else if (f.id === "reviewForm") {
             e.preventDefault();
             sendReview(f);

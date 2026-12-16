@@ -546,7 +546,7 @@ async function main() {
             VIEW_ATTRS: prerendered ? ' data-prerendered="1"' : "",
             VIEW: view,
             FOOTER: footerHTML,
-            WA_CLASS: ["product", "cart", "checkout", "done", "review", "gift"].includes(route) ? " off" : "",
+            WA_CLASS: ["product", "cart", "checkout", "done", "review", "gift", "track", "support"].includes(route) ? " off" : "",
             WA_ATTRS: waOk ? `href="${esc(ATHR.waLink(cfg.order.whatsapp, fill(cfg.contact.wa_float_msg)))}"` : "hidden",
             ...versions
         };
@@ -803,9 +803,20 @@ async function main() {
         addUrl(url);
     }
 
+    {
+        const url = abs(ATHR.url.page("returns"));
+        const title = V.titles(v, { name: "returns" });
+        writeFile("returns/index.html", page({
+            route: "returns",
+            headHTML: head({ title, description: clamp(`سياسة الاستبدال والاسترجاع في متجر ${name} وكيف تقدّم طلبك.`), canonical: url, jsonld: [crumbsLd([{ name, url: SITE }, { name: title.split(" | ")[0], url }])] }),
+            view: V.returns(v)
+        }));
+        addUrl(url);
+    }
+
     // صفحة «نقاطي» انحذفت مع نقاط الولاء
     fs.rmSync(path.join(OUT, "points"), { recursive: true, force: true });
-    ["cart", "checkout", "done", "review", "search", "gift", "fav"].forEach((route) => {
+    ["cart", "checkout", "done", "review", "search", "gift", "fav", "track", "support"].forEach((route) => {
         // بطاقة الإهداء: معاينة جميلة عند إرسال رابطها في واتساب
         const giftHead = route === "gift" ? {
             og: true,

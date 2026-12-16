@@ -3114,3 +3114,23 @@ html.lb-open { overflow: hidden; }
 .nores .cat-chips { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-inline: 0; }
 .nores .grid { margin: 0; }
 .nores .btn { justify-self: start; }
+
+/* خدمة العملاء: تتبع الطلب والدعم */
+.trk-page { max-width: 620px; margin-inline: auto; display: grid; gap: 14px; padding-block: 18px 28px; }
+.trk-page h2 { font-size: 16px; margin: 14px 0 6px; }
+.trk-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.trk-head > div { display: grid; gap: 2px; }
+.trk-steps { list-style: none; margin: 14px 0; padding: 0; display: grid; gap: 0; }
+.trk-steps li { display: flex; align-items: center; gap: 10px; padding: 8px 0; color: var(--muted, #8a7f78); position: relative; }
+.trk-steps .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; flex: none; background: transparent; }
+.trk-steps li.done { color: var(--ok, #2f7d4f); }
+.trk-steps li.done .dot { background: currentColor; }
+.trk-steps li.now { color: var(--primary); font-weight: 700; }
+.trk-steps li.now .dot { background: var(--primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent); }
+.trk-ticket { border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; margin-bottom: 8px; }
+.trk-t-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.trk-badge { font-size: 12px; padding: 2px 10px; border-radius: 99px; background: color-mix(in srgb, var(--primary) 12%, var(--surface)); }
+.trk-badge.s-resolved, .trk-badge.s-closed { background: color-mix(in srgb, var(--ok, #2f7d4f) 16%, var(--surface)); }
+.trk-reply { margin: 4px 0 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.trk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.trk-actions .btn { flex: 1 1 140px; min-width: 0; }

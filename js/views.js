@@ -1640,6 +1640,29 @@
     // =====================================================
 
     // سياسة الخصوصية: تصف ما يحدث فعلاً في المتجر (مطلوبة أيضاً لتشغيل وكيل واتساب في Meta)
+    // سياسة الاستبدال والاسترجاع: من كلام صاحب المتجر فقط (لا نخترع شروطاً ولا مدداً ولا رسوماً)
+    V.returns = function (v) {
+        const cfg = v.cfg;
+        const wa = ATHR.isValidWhatsapp(cfg.order.whatsapp);
+        const title = ct(v, "contact.returns_title") || t("الاستبدال والاسترجاع");
+        const notes = String(ct(v, "contact.returns_notes") || "").split("\n").map((x) => x.trim()).filter(Boolean);
+        const lines = V.returnsLines(v);
+        const all = [...lines, ...notes];
+        return `${V.crumbs([{ name: t("الرئيسية"), href: ATHR.url.home() }, { name: title }])}
+            <article class="wrap page policy">
+                <h1>${esc(title)}</h1>
+                ${all.length ? all.map((x) => `<p>${esc(fill(v, x))}</p>`).join("") : `<p class="muted">${esc(t("لأي طلب استبدال أو استرجاع تواصل معنا وسنراجع طلبك معك."))}</p>`}
+                <h2>${esc(t("كيف أقدّم طلباً؟"))}</h2>
+                <ol>
+                    <li>${esc(t("جهّز رقم طلبك ورقم الجوال المسجّل به."))}</li>
+                    <li>${esc(t("افتح صفحة الدعم واختر «استبدال» أو «استرجاع» أو «مشكلة في الطلب»، واكتب التفاصيل."))}</li>
+                    <li>${esc(t("تصلك رقم متابعة تقدر تشوف بها حالة طلبك في أي وقت."))}</li>
+                </ol>
+                <p><a class="btn btn-primary" href="${ATHR.url.page("support", "t=return")}">${esc(t("تقديم طلب استبدال أو استرجاع"))}</a></p>
+                ${wa ? `<p><a href="${esc(ATHR.waLink(cfg.order.whatsapp))}" target="_blank" rel="noopener">${esc(t("أو تواصل معنا عبر واتساب"))}</a></p>` : ""}
+            </article>`;
+    };
+
     V.privacy = function (v) {
         const cfg = v.cfg;
         const name = ATHR.storeName(cfg);
@@ -1759,6 +1782,9 @@
         const bottom = [
             `© ${new Date().getFullYear()} ${esc(ATHR.storeName(cfg))}`,
             cfg.contact.policy_show ? `<a href="${ATHR.url.page("shipping")}">${esc(ct(v, "contact.policy_title"))}</a>` : "",
+            cfg.contact.returns_show !== false ? `<a href="${ATHR.url.page("returns")}">${esc(ct(v, "contact.returns_title") || t("الاستبدال والاسترجاع"))}</a>` : "",
+            `<a href="${ATHR.url.page("track")}" rel="nofollow">${esc(t("تتبع طلبي"))}</a>`,
+            cfg.contact.support_show !== false ? `<a href="${ATHR.url.page("support")}" rel="nofollow">${esc(t("الدعم والمساعدة"))}</a>` : "",
             cfg.contact.reviews_share_btn ? `<a href="${ATHR.url.page("review")}" rel="nofollow">${esc(ct(v, "contact.reviews_share_text"))}</a>` : "",
             `<a href="${ATHR.url.page("privacy")}">${esc(t("سياسة الخصوصية"))}</a>`
         ].filter(Boolean);
@@ -1840,6 +1866,9 @@
             case "category": return route.cat ? `${V.cname(route.cat)} | ${name}` : name;
             case "shipping": return `${ct(v, "contact.policy_title")} | ${name}`;
             case "privacy": return `${t("سياسة الخصوصية")} | ${name}`;
+            case "returns": return `${ct(v, "contact.returns_title") || t("الاستبدال والاسترجاع")} | ${name}`;
+            case "track": return `${t("تتبع طلبي")} | ${name}`;
+            case "support": return `${t("الدعم والمساعدة")} | ${name}`;
             case "cart": return `${t("السلة")} | ${name}`;
             case "checkout": return `${t("إتمام الطلب")} | ${name}`;
             case "done": return `${t("تم استلام طلبك")} | ${name}`;
