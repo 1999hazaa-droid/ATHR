@@ -427,7 +427,7 @@
 
     V.validBundles = function (v) {
         return (v.cfg.sales.bundles || []).filter((b) => {
-            if (!b.enabled || !b.a || !b.b || b.a === b.b) return false;
+            if (!b.enabled || !b.a || !b.b || b.a === b.b || !ATHR.bundleActive(b)) return false;
             const a = v.byId.get(b.a);
             const bb = v.byId.get(b.b);
             return a && bb && a.is_available !== false && bb.is_available !== false;
@@ -450,7 +450,8 @@
             <div class="set-body">
                 <b class="set-name">${esc(V.pname(a))} + ${esc(V.pname(other))}</b>
                 <div class="price"><b>${local(v, bundlePrice(a, other, pct))}</b><s>${local(v, full)}</s></div>
-                <span class="set-save">${esc(t("{name} بخصم {pct}%", { name: V.pname(other), pct }))}</span>
+                <span class="set-save">${esc(t("{name} بخصم {pct}%", { name: V.pname(other), pct }))} · ${esc(t("وفّر {amount}", { amount: local(v, Math.round(Number(other.price) * pct * 10) / 1000) }))}</span>
+                ${b.ends ? `<small class="set-ends">${esc(t("ينتهي العرض {date}", { date: ATHR.muscatParts(b.ends + "T12:00:00+04:00").date }))}</small>` : ""}
             </div>
             <button class="btn btn-primary btn-sm" type="button" data-add-bundle="${esc(b.a)}|${esc(b.b)}">${esc(t("أضف الطقم"))}</button>
         </article>`;
@@ -1022,6 +1023,26 @@
             <div id="gridBox">${V.limitedGrid(v, all, shown)}</div>`;
     };
 
+    // «العروض الحالية»: ملخص لما هو مفعّل فعلاً (أطقم، خصم الكمية، التوصيل المجاني). لا يظهر شيء غير حقيقي.
+    V.offersStrip = function (v) {
+        const sets = V.validBundles(v);
+        const tiers = ATHR.volumeTiers(v.cfg);
+        const free = V.freeLine(v);
+        const items = [];
+        if (sets.length) {
+            const max = Math.max(...sets.map((b) => Math.min(90, Number(b.pct) || 0)));
+            const ends = sets.map((b) => b.ends).filter(Boolean).sort()[0];
+            const allEnd = sets.every((b) => b.ends);
+            items.push(`<li><div><b>${esc(t("أطقم بسعر أقل"))}</b><span>${esc(t("اشترِ القطعة الأولى واحصل على الثانية بخصم حتى {pct}%", { pct: max }))}${allEnd && ends ? ` · ${esc(t("ينتهي {date}", { date: ATHR.muscatParts(ends + "T12:00:00+04:00").date }))}` : ""}</span></div></li>`);
+        }
+        if (v.cfg.sales.volume && v.cfg.sales.volume.enabled && tiers.length) {
+            items.push(`<li><div><b>${esc(t("خصم الكمية"))}</b><span>${esc(tiers.map((x) => t("{n} قطع أو أكثر: خصم {pct}%", { n: x.min, pct: x.pct })).join(" · "))}</span></div></li>`);
+        }
+        if (free) items.push(`<li><div><b>${esc(t("توصيل مجاني"))}</b><span>${esc(free)}</span></div></li>`);
+        if (!items.length) return "";
+        return `<section class="offers-strip wrap" id="offers" aria-label="${esc(t("العروض الحالية"))}"><h2>${esc(t("العروض الحالية"))}</h2><ul>${items.join("")}</ul></section>`;
+    };
+
     V.home = function (v, { sort = "default", cat = "", shown = 0 } = {}) {
         const lay = V.homeLayout(v);
         const sets = V.setCards(v);
@@ -1032,6 +1053,7 @@
             ${V.tiles(v)}
             ${V.giftBanner(v, lay.gifts)}
             ${lay.best.length ? V.rail(v, { id: "best", title: V.bestTitle(v), items: lay.best }) : ""}
+            ${V.offersStrip(v)}
             ${sets ? V.rail(v, { id: "sets", title: ct(v, "sales.sets_title") || t("أطقم بسعر أقل"), cards: sets }) : ""}
             ${lay.fresh.length ? V.rail(v, { id: "new", title: ct(v, "sales.new_title") || t("وصل حديثاً"), items: lay.fresh }) : ""}
             <section class="catalog section" id="catalog" aria-labelledby="catalog-t">

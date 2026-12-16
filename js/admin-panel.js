@@ -30,6 +30,7 @@
         reviews: [],
         reviewsLoaded: false,
         statsDays: 30,
+        offersDays: 30,
         stats: null,
         prevTheme: null,
         customers: [],
@@ -69,7 +70,8 @@
         ["look", "المظهر", "palette", "الألوان والخطوط والشعار والوضع الداكن"],
         ["texts", "النصوص", "text", "العناوين والجمل ورسائل واتساب"],
         ["order", "الطلب والتوصيل", "truck", "التوصيل والدفع والدول والعملات"],
-        ["sales", "المبيعات والعروض", "tag", "أكواد المؤثرين والخصومات والمفضلة"],
+        ["offers", "العروض والخصومات", "tag", "أكواد الخصم، الأطقم، خصم الكمية، وتقارير العروض"],
+        ["sales", "المبيعات", "chart", "المخزون والمفضلة وإعدادات البيع والإثبات الاجتماعي"],
         ["gift", "الهدية", "gift", "شكل البطاقة والألوان والخط والرسالة"],
         ["ads", "تتبع الإعلانات", "chart", "Meta Pixel و TikTok Pixel ونتائج إعلاناتك"],
         ["contact", "التواصل والآراء", "chat", "واتساب والقائمة وآراء العملاء"]
@@ -440,7 +442,7 @@
         $$(".adm-tabs [data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === A.tab)));
         const errors = A.errors.length ? `<div class="adm-errors" role="alert"><strong>لم يتم النشر. صحّح التالي:</strong><ul>${A.errors.map((e) => `<li><button type="button" class="adm-link" data-tab="${e.tab}">${esc(tabLabel(e.tab))}</button>: ${esc(e.msg)}</li>`).join("")}</ul></div>` : "";
         const banner = isDirty() && !A.errors.length ? `<div class="adm-note">لديك تعديلات غير منشورة. لن يراها الزبائن حتى تضغط «نشر التغييرات».</div>` : "";
-        const views = { home: tabHome, products: tabProducts, ad: tabAd, catalog: tabCatalog, templates: tabTemplates, look: tabLook, texts: tabTexts, order: tabOrder, sales: tabSales, gift: tabGift, ads: tabAds, contact: tabContact };
+        const views = { home: tabHome, offers: tabOffers, products: tabProducts, ad: tabAd, catalog: tabCatalog, templates: tabTemplates, look: tabLook, texts: tabTexts, order: tabOrder, sales: tabSales, gift: tabGift, ads: tabAds, contact: tabContact };
         body.innerHTML = errors + banner + views[A.tab]();
         if (keepScroll) body.scrollTop = scroll;
         else body.scrollTop = 0;
@@ -1460,12 +1462,63 @@
     }
 
     // =====================================================
-    // TAB 7: SALES
+    // صفحة «العروض والخصومات»
     // =====================================================
 
-    function tabSales() {
+    // استخدام عرض الطقم: طلبات فيها المنتجان معاً وخصم باقة
+    function bundleUse(b) {
+        if (!b.a || !b.b || !A.ordersLoaded) return "";
+        const list = liveOrders().filter((o) => o.discount_label === "خصم الباقة" && (o.items || []).some((it) => it.id === b.a) && (o.items || []).some((it) => it.id === b.b));
+        const sales = list.reduce((x, o) => x + Number(o.total || 0), 0);
+        return `<p class="adm-muted">الاستخدام: ${ordersAr(list.length)}${list.length ? ` · مبيعات ${money(sales)}` : ""}</p>`;
+    }
+
+    function offersReport(days) {
+        if (!A.ordersLoaded) return `<p class="adm-muted">جاري تحميل الطلبات...</p>`;
+        const since = days ? muscatDay(Date.now() - (days - 1) * 864e5) : "";
+        const all = liveOrders().filter((o) => !since || muscatDay(orderTime(o)) >= since);
+        const cp = all.filter((o) => o.coupon);
+        const bd = all.filter((o) => Number(o.discount) > 0);
+        const none = all.filter((o) => !o.coupon && !(Number(o.discount) > 0));
+        const sum = (l, f) => l.reduce((x, o) => x + Number(f(o) || 0), 0);
+        const withOffer = all.filter((o) => o.coupon || Number(o.discount) > 0);
+        const aov = (l) => (l.length ? money(sum(l, (o) => o.total) / l.length) : NA);
+        const disc = sum(all, (o) => Number(o.discount || 0) + Number(o.coupon_discount || 0));
+        const cell = (label, val, sub = "") => `<div class="dash-k"><small>${label}</small><b>${val}</b>${sub ? `<small class="dash-d">${sub}</small>` : ""}</div>`;
+        return `<div class="seg" role="group" aria-label="الفترة">${[[30, "30 يوماً"], [90, "90 يوماً"], [0, "الكل"]].map(([d, l]) => `<button type="button" data-offers-days="${d}" aria-pressed="${A.offersDays === d}">${l}</button>`).join("")}</div>
+            <div class="dash-grid">
+                ${cell("إجمالي الخصومات الممنوحة", money(r3(disc)), "أكواد + باقات + كمية")}
+                ${cell("طلبات بعروض", String(withOffer.length), `من ${all.length} طلب`)}
+                ${cell("طلبات بأكواد", String(cp.length), cp.length ? `مبيعات ${money(sum(cp, (o) => o.total))}` : "")}
+                ${cell("طلبات بخصم باقة/كمية", String(bd.length), bd.length ? `مبيعات ${money(sum(bd, (o) => o.total))}` : "")}
+                ${cell("متوسط الطلب مع عرض", aov(withOffer))}
+                ${cell("متوسط الطلب بدون عرض", aov(none))}
+            </div>
+            <ul class="dash-list fin"><li><span>ربحية العروض<small>تحتاج تكلفة المنتجات، وهي غير مسجّلة في بيانات المنتجات</small></span><b>${NA}</b></li>
+            <li><span>الشحن المجاني<small>لا يُسجَّل كعرض مستقل في الطلبات</small></span><b>${NA}</b></li></ul>`;
+    }
+
+    function tabOffers() {
+        promoMaybeLoad();
+        if (!A.ordersLoaded && !A.ordersLoading) {
+            A.ordersLoading = true;
+            loadOrders().catch(() => {}).then(() => { A.ordersLoading = false; if (A.view === "admin" && A.tab === "offers") renderTab({ keepScroll: true }); });
+        }
+        const { volumeCard, bundlesCard } = offersEditors();
+        return card("📊 تقرير العروض", offersReport(A.offersDays), "الأرقام من طلباتك الفعلية غير المخفية. الربحية لا تُحسب لأن تكلفة المنتجات غير مسجّلة، ولن أعرض رقماً مخترعاً.")
+            + card("⚖️ قواعد تطبيق الخصومات", `<ol class="dash-list rules">
+                <li><span>1. خصم الباقة وخصم الكمية لا يجتمعان: يُطبَّق الأكبر للزبون.</span></li>
+                <li><span>2. كود الخصم يُحسب بعد خصم الباقة أو الكمية، إلا إذا فعّلت «لا يجتمع مع خصم الباقات والكمية» في الكود، فلا يعمل الكود عند وجود خصم باقة أو كمية.</span></li>
+                <li><span>3. الكود المنتهي أو المتوقف أو المكتمل أو الذي لم يبدأ بعد لا يُقبل، وتظهر للزبون رسالة بالسبب.</span></li>
+                <li><span>4. الأسعار الأصلية تبقى كما هي، والخصم يظهر سطراً مستقلاً في السلة والطلب.</span></li>
+                <li><span>5. الخادم يعيد حساب كل خصم عند إرسال الطلب، فلا يمكن التلاعب به. ولا يُباع منتج نفد مخزونه.</span></li>
+            </ol>`)
+            + couponsCard() + bundlesCard + volumeCard
+            + card("🚚 التوصيل المجاني", `<p class="adm-sentence">${cfg().order.free_enabled && Number(cfg().order.free_min) > 0 ? `مفعّل للطلبات من ${esc(money(cfg().order.free_min))}.` : "متوقف حالياً."}</p><button class="ab ab-soft ab-sm" type="button" data-tab="order">تعديل من «الطلب والتوصيل»</button>`);
+    }
+
+    function offersEditors() {
         const s = cfg().sales;
-        const d = ATHR_DEFAULTS.sales;
         const productOptions = [["", "اختر منتجاً"], ...A.draft.products.map((p) => [p.id, ATHR.productLabel(p, cfg()) + (p.is_visible ? "" : " (مخفي)")])];
         const name = (id) => {
             const p = A.draft.products.find((x) => x.id === id);
@@ -1476,6 +1529,8 @@
             ${select(`config.sales.bundles.${i}.a`, "المنتج الأول (يشتريه العميل)", productOptions, { rerender: true })}
             ${select(`config.sales.bundles.${i}.b`, "المنتج الثاني (يحصل على الخصم)", productOptions, { rerender: true })}
             ${number(`config.sales.bundles.${i}.pct`, "نسبة الخصم على المنتج الثاني (%)", { step: "1", min: "1" })}
+            <div class="two">${text(`config.sales.bundles.${i}.starts`, "يبدأ في (اختياري)", { type: "date" })}${text(`config.sales.bundles.${i}.ends`, "ينتهي في (اختياري)", { type: "date" })}</div>
+            ${bundleUse(b)}
             ${b.a && b.b && b.a !== b.b ? `<p class="adm-sentence">اشترِ «${esc(name(b.a))}» واحصل على «${esc(name(b.b))}» بخصم ${esc(b.pct || 0)}%</p>` : ""}
             ${listControls("config.sales.bundles", i, s.bundles.length)}
         </li>`).join("");
@@ -1487,15 +1542,29 @@
             ${listControls("config.sales.volume.tiers", i, vol.tiers.length)}
         </li>`).join("");
         const volText = ATHR.volumeTiers(cfg()).map((t) => `${ATHR.piecesText(t.min)} خصم ${t.pct}%`).join("، ");
-
-        promoMaybeLoad();
-        return couponsCard() + stockCard() + restockCard() + favCard()
-            + card("خصم الكمية (يرفع قيمة الطلب)", `
+        const volumeCard = ""            + card("خصم الكمية (يرفع قيمة الطلب)", `
                 ${toggle("config.sales.volume.enabled", "تفعيل خصم الكمية", { rerender: true })}
                 <ul class="lst">${tiers}</ul>
                 ${(vol.tiers || []).length < 4 ? `<button class="ab ab-ghost ab-sm" type="button" data-add-item="config.sales.volume.tiers">+ إضافة شريحة</button>` : ""}
                 ${vol.enabled && volText ? `<p class="adm-sentence">${esc(volText)} — يُطبَّق تلقائياً في السلة على كل المنتجات.</p>` : ""}`,
-                "الخصم على مجموع الطلب حسب عدد القطع. لا يجتمع مع خصم الباقات، ويُطبَّق تلقائياً الأفضل للزبون. يظهر للزبون في صفحة المنتج وفي السلة («أضف قطعة ووفّر 10%»).")
+                "الخصم على مجموع الطلب حسب عدد القطع. لا يجتمع مع خصم الباقات، ويُطبَّق تلقائياً الأفضل للزبون. يظهر للزبون في صفحة المنتج وفي السلة («أضف قطعة ووفّر 10%»).");
+        const bundlesCard = ""            + card("الباقات والخصومات", `
+                <ul class="items">${bundles}</ul>
+                ${s.bundles.length < 12 ? `<button class="ab ab-ghost ab-sm" type="button" data-add-item="config.sales.bundles">+ إضافة باقة</button>` : ""}`,
+                "الخصم يُطبَّق تلقائياً في السلة ويدخل في رسالة واتساب، ويُحسب قبل حد التوصيل المجاني.");
+        return { volumeCard, bundlesCard };
+    }
+
+    // =====================================================
+    // TAB 7: SALES
+    // =====================================================
+
+    function tabSales() {
+        const s = cfg().sales;
+        const d = ATHR_DEFAULTS.sales;
+
+        promoMaybeLoad();
+        return card("🏷️ العروض والخصومات", `<p class="adm-sentence">أكواد الخصم، أطقم المنتجات، خصم الكمية، التوصيل المجاني وتقارير العروض صارت في صفحة مستقلة.</p><button class="ab ab-primary ab-sm" type="button" data-tab="offers">فتح «العروض والخصومات»</button>`) + stockCard() + restockCard() + favCard()
             + card("بعد الإضافة للسلة", `
                 ${toggle("config.sales.cart_float", "زر السلة العائم في كل صفحات المتجر", { help: "دائرة السلة مع عدد القطع، وحلقة خضراء تمتلئ كلما اقترب الزبون من الشحن المجاني، ثم «شحن مجاني» عند الوصول. والزبون يقدر يسحبه لأي مكان في الشاشة ويبقى في مكانه." })}
                 ${toggle("config.sales.upsell_show", "نافذة «أُضيف إلى سلتك» بعد الضغط على «أضف للسلة»", { help: "مفعّلة: تظهر نافذة فيها اقتراحات وإكمال الطقم وكم بقي للتوصيل المجاني. متوقفة: يُضاف المنتج للسلة بهدوء مع رسالة صغيرة «أُضيف إلى السلة ✓» ونبضة في زر السلة، والزبون يكمل تسوقه بدون مقاطعة." })}`)
@@ -1528,10 +1597,6 @@
                 ${text("config.sales.free_during", "الجملة أثناء التسوق", { placeholder: d.free_during, help: "{left} المبلغ المتبقي." })}
                 ${text("config.sales.free_done", "الجملة عند بلوغ الحد", { placeholder: d.free_done })}`,
                 cfg().order.free_enabled ? "" : "التوصيل المجاني متوقف من تبويب «الطلب والتوصيل»، لذلك لن يظهر الشريط.")
-            + card("الباقات والخصومات", `
-                <ul class="items">${bundles}</ul>
-                ${s.bundles.length < 12 ? `<button class="ab ab-ghost ab-sm" type="button" data-add-item="config.sales.bundles">+ إضافة باقة</button>` : ""}`,
-                "الخصم يُطبَّق تلقائياً في السلة ويدخل في رسالة واتساب، ويُحسب قبل حد التوصيل المجاني.")
             + card("منتجات قد تعجبك", `
                 ${toggle("config.sales.related_show", "إظهار قسم «منتجات قد تعجبك»")}
                 ${text("config.sales.related_title", "عنوان القسم", { placeholder: d.related_title })}
@@ -1614,7 +1679,7 @@
     }
 
     function refreshPromoTab() {
-        if (A.view !== "admin" || !["sales", "products"].includes(A.tab)) return;
+        if (A.view !== "admin" || !["sales", "products", "offers"].includes(A.tab)) return;
         const active = document.activeElement;
         const keep = active && active.id === "productFilter" ? active.selectionStart : null;
         renderTab({ keepScroll: true });
@@ -1639,6 +1704,7 @@
     function couponState(k) {
         const used = ((A.promo && A.promo.uses) || {})[k.code];
         if (!k.enabled) return ["", "متوقف"];
+        if (k.starts_at && new Date(k.starts_at).getTime() > Date.now()) return ["warn", "لم يبدأ"];
         if (k.ends_at && new Date(k.ends_at).getTime() <= Date.now()) return ["warn", "انتهى"];
         if (k.max_uses && used && used.orders >= k.max_uses) return ["warn", "اكتمل العدد"];
         return ["ok", "فعّال"];
@@ -1656,7 +1722,7 @@
         const rows = list.map((k) => {
             const u = uses[k.code] || { orders: 0, sales: 0, disc: 0 };
             const [cls, label] = couponState(k);
-            const bits = [k.owner ? `👤 ${esc(k.owner)}` : "", esc(ATHR.couponText(k, cfg())), Number(k.min_total) > 0 ? `للطلبات من ${money(k.min_total)}` : "", k.ends_at ? `حتى ${esc(ATHR.muscatParts(k.ends_at).date)}` : "", k.max_uses ? `${u.orders} من ${k.max_uses} استخدام` : ""].filter(Boolean).join(" · ");
+            const bits = [k.owner ? `👤 ${esc(k.owner)}` : "", esc(ATHR.couponText(k, cfg())), Number(k.min_total) > 0 ? `للطلبات من ${money(k.min_total)}` : "", k.starts_at ? `من ${esc(ATHR.muscatParts(k.starts_at).date)}` : "", k.ends_at ? `حتى ${esc(ATHR.muscatParts(k.ends_at).date)}` : "", (k.product_ids || k.category_ids) ? `محصور بـ ${(k.category_ids || []).length + (k.product_ids || []).length} عنصر` : "", k.exclusive ? "لا يجتمع مع الباقات" : "", k.max_uses ? `${u.orders} من ${k.max_uses} استخدام` : ""].filter(Boolean).join(" · ");
             return `<li class="cp-row${k.enabled ? "" : " off"}">
                 <div class="cp-top">
                     <div class="cp-main"><span class="cp-code"><b dir="ltr">${esc(k.code)}</b> <span class="tag ${cls}">${label}</span></span><small>${bits}</small></div>
@@ -1696,15 +1762,27 @@
         const who = get("owner").trim();
         const min = Number(ATHR.digits(get("min_total"))) || 0;
         const ends = get("ends");
+        const starts = get("starts");
         const what = ATHR.couponText({ kind, value: Number(ATHR.digits(get("value"))) || 0 }, cfg());
-        return `${who ? `متابعو ${who} يكتبون` : "الزبون يكتب"} ${code} ${who ? "فيحصلون" : "فيحصل"} على ${what}${min > 0 ? ` للطلبات من ${money(min)}` : ""}${ends ? ` حتى ${ends.split("-").reverse().join("/")}` : ""}.`;
+        const nc = form.querySelectorAll("input[name=cat]:checked").length;
+        const np = form.querySelectorAll("input[name=prod]:checked").length;
+        return `${who ? `متابعو ${who} يكتبون` : "الزبون يكتب"} ${code} ${who ? "فيحصلون" : "فيحصل"} على ${what}${nc || np ? " على المنتجات المحددة" : ""}${min > 0 ? ` للطلبات من ${money(min)}` : ""}${starts ? ` من ${starts.split("-").reverse().join("/")}` : ""}${ends ? ` حتى ${ends.split("-").reverse().join("/")}` : ""}.`;
     }
 
     function couponSheet(k) {
         const isNew = !k;
-        const c = k || { code: "", owner: "", kind: "pct", value: 10, min_total: 0, ends_at: null, max_uses: null, enabled: true };
+        const c = k || { code: "", owner: "", kind: "pct", value: 10, min_total: 0, ends_at: null, starts_at: null, max_uses: null, enabled: true, product_ids: null, category_ids: null, exclusive: false };
         A.couponEdit = { orig: isNew ? null : c.code, auto: isNew };
         const ends = c.ends_at ? toMuscatInputs(c.ends_at).date : "";
+        const starts = c.starts_at ? toMuscatInputs(c.starts_at).date : "";
+        const pSel = new Set(c.product_ids || []);
+        const cSel = new Set(c.category_ids || []);
+        const scopeBox = `<details class="cp-scope"${pSel.size || cSel.size ? " open" : ""}>
+                    <summary>المنتجات المشمولة: <b id="cpScopeSum"></b></summary>
+                    <p class="adm-muted">بدون تحديد = الكود يشمل كل المنتجات. الخصم يُحسب على المنتجات المحددة فقط.</p>
+                    <div class="cp-checks"><b>التصنيفات</b>${A.draft.categories.map((x) => `<label><input type="checkbox" name="cat" value="${esc(x.id)}"${cSel.has(x.id) ? " checked" : ""}><span>${esc(x.name)}</span></label>`).join("") || `<small class="adm-muted">لا توجد تصنيفات</small>`}</div>
+                    <div class="cp-checks"><b>منتجات محددة</b>${A.draft.products.filter((p) => p.is_visible !== false || pSel.has(p.id)).map((p) => `<label><input type="checkbox" name="prod" value="${esc(p.id)}"${pSel.has(p.id) ? " checked" : ""}><span>${esc(ATHR.productLabel(p, cfg()))}</span></label>`).join("")}</div>
+                </details>`;
         openSheet(`
             <div class="adm-sheet-head"><h2>${isNew ? "🎟️ كود خصم جديد" : `تعديل الكود <span dir="ltr">${esc(c.code)}</span>`}</h2><button class="adm-icon" type="button" data-a="close-sheet" aria-label="إغلاق">×</button></div>
             <form class="af-stack" id="couponForm" novalidate>
@@ -1717,7 +1795,12 @@
                     <label class="af"><span>أقل مبلغ للطلب</span><input class="ai" name="min_total" type="number" inputmode="decimal" step="0.001" min="0" value="${Number(c.min_total) > 0 ? esc(c.min_total) : ""}" placeholder="بدون حد"></label>
                     <label class="af"><span>عدد مرات الاستخدام</span><input class="ai" name="max_uses" type="number" inputmode="numeric" step="1" min="1" value="${c.max_uses ? esc(c.max_uses) : ""}" placeholder="بلا حد"></label>
                 </div>
-                <label class="af"><span>ينتهي في (اختياري)</span><input class="ai" name="ends" type="date" value="${esc(ends)}"><small>آخر يوم يعمل فيه الكود، بتوقيت مسقط.</small></label>
+                <div class="two">
+                    <label class="af"><span>يبدأ في (اختياري)</span><input class="ai" name="starts" type="date" value="${esc(starts)}"><small>أول يوم يعمل فيه الكود.</small></label>
+                    <label class="af"><span>ينتهي في (اختياري)</span><input class="ai" name="ends" type="date" value="${esc(ends)}"><small>آخر يوم يعمل فيه الكود، بتوقيت مسقط.</small></label>
+                </div>
+                ${scopeBox}
+                <label class="at"><input type="checkbox" name="exclusive"${c.exclusive ? " checked" : ""}><span class="at-ui" aria-hidden="true"></span><span class="at-text"><b>لا يجتمع مع خصم الباقات والكمية</b><small>مفعّل: لو في سلة الزبون خصم باقة أو كمية، لا يعمل الكود. متوقف: يُحسب الكود بعد خصم الباقة أو الكمية.</small></span></label>
                 <label class="at"><input type="checkbox" name="enabled"${c.enabled ? " checked" : ""}><span class="at-ui" aria-hidden="true"></span><span class="at-text"><b>الكود مفعّل</b></span></label>
                 <p class="adm-sentence" id="cpSum"></p>
                 <p class="adm-error" id="cpErr" role="alert"></p>
@@ -1725,12 +1808,23 @@
                 ${isNew ? "" : `<button class="ab ab-ghost ab-block danger cp-del" type="button" data-a="coupon-delete">حذف الكود</button>`}
             </form>`);
         $("#cpSum").textContent = couponSummary($("#couponForm"));
+        scopeSummary();
+    }
+
+    function scopeSummary() {
+        const form = $("#couponForm");
+        const el = $("#cpScopeSum");
+        if (!form || !el) return;
+        const c = form.querySelectorAll("input[name=cat]:checked").length;
+        const p = form.querySelectorAll("input[name=prod]:checked").length;
+        el.textContent = c || p ? [c ? `${c} تصنيف` : "", p ? `${p} منتج` : ""].filter(Boolean).join(" و ") : "كل المنتجات";
     }
 
     function couponFormInput(t) {
         const form = $("#couponForm");
         const ed = A.couponEdit;
         if (!form || !ed) return;
+        if (t.name === "cat" || t.name === "prod") { scopeSummary(); $("#cpSum").textContent = couponSummary(form); return; }
         if (t.name === "code") {
             const clean = ATHR.couponCode(ATHR.digits(t.value)).replace(/[^A-Z0-9_-]/g, "");
             if (clean !== t.value) t.value = clean;
@@ -1765,6 +1859,9 @@
         if (kind === "pct" && !(value >= 1 && value <= 90)) return fail("اكتب نسبة الخصم بين 1% و 90%.");
         if (kind === "fixed" && !(value > 0)) return fail("اكتب مبلغ الخصم.");
         if (!(minTotal >= 0)) return fail("أقل مبلغ للطلب غير صحيح.");
+        const prodIds = Array.from(form.querySelectorAll("input[name=prod]:checked")).map((x) => x.value);
+        const catIds = Array.from(form.querySelectorAll("input[name=cat]:checked")).map((x) => x.value);
+        if (f.starts && f.ends && f.starts > f.ends) return fail("تاريخ البداية بعد تاريخ النهاية.");
         if (maxUses !== null && !(Number.isInteger(maxUses) && maxUses > 0)) return fail("عدد مرات الاستخدام رقم صحيح أكبر من صفر.");
         const row = {
             owner: String(f.owner || "").trim().slice(0, 80) || null,
@@ -1772,6 +1869,10 @@
             value: Math.round(value * 1000) / 1000,
             min_total: Math.round(minTotal * 1000) / 1000,
             ends_at: /^\d{4}-\d{2}-\d{2}$/.test(f.ends || "") ? `${f.ends}T23:59:59+04:00` : null,
+            starts_at: /^\d{4}-\d{2}-\d{2}$/.test(f.starts || "") ? `${f.starts}T00:00:00+04:00` : null,
+            product_ids: prodIds.length ? prodIds : null,
+            category_ids: catIds.length ? catIds : null,
+            exclusive: Boolean(f.exclusive),
             max_uses: maxUses,
             enabled: Boolean(f.enabled)
         };
@@ -3466,7 +3567,7 @@
             const { error } = await sb.from("coupons").insert(row);
             if (error) { toast(error.code === "23505" ? "هذا الكود موجود من قبل" : "تعذر إنشاء الكود"); return; }
             a.done = "yes";
-            asstState().msgs.push({ role: "bot", html: `أنشأت الكود <b dir="ltr">${esc(a.code)}</b> ✓ يشتغل الحين في صفحة الطلب. تلقاه في «المبيعات والعروض».`, text: `أنشأت الكود ${a.code}` });
+            asstState().msgs.push({ role: "bot", html: `أنشأت الكود <b dir="ltr">${esc(a.code)}</b> ✓ يشتغل الحين في صفحة الطلب. تلقاه في «العروض والخصومات».`, text: `أنشأت الكود ${a.code}` });
             loadPromo().catch(() => {});
         } else if (a.type === "update_product") {
             const p = A.draft.products.find((x) => x.id === a.id);
@@ -4580,6 +4681,7 @@
 
         if (d.copyText) { ATHR.store.copyText(d.copyText, "نُسخ الرابط"); return; }
         if (d.book) { A.book = d.book; renderBook(); return; }
+        if (d.offersDays !== undefined) { A.offersDays = Number(d.offersDays); renderTab({ keepScroll: true }); return; }
         if (d.dashP) { dashState().p = d.dashP; renderDash(); return; }
         if (d.dashM) { dashState().metric = d.dashM; renderDash(); return; }
         if (d.orderPrint) { const o = A.orders.find((x) => x.id === d.orderPrint); if (o) { printOrder(o); logAdmin("طباعة طلب", o.order_no); } return; }
@@ -5093,21 +5195,22 @@
         });
 
         c.sales.bundles.filter((b) => b.enabled).forEach((b, i) => {
-            if (!b.a || !b.b) add("sales", `الباقة ${i + 1} ينقصها منتج.`);
-            else if (b.a === b.b) add("sales", `الباقة ${i + 1}: المنتجان متطابقان.`);
-            else if (!A.draft.products.some((p) => p.id === b.a) || !A.draft.products.some((p) => p.id === b.b)) add("sales", `الباقة ${i + 1} فيها منتج محذوف.`);
-            if (!(Number.isInteger(b.pct) && b.pct >= 1 && b.pct <= 90)) add("sales", `نسبة خصم الباقة ${i + 1} يجب أن تكون من 1 إلى 90.`);
+            if (!b.a || !b.b) add("offers", `الباقة ${i + 1} ينقصها منتج.`);
+            else if (b.a === b.b) add("offers", `الباقة ${i + 1}: المنتجان متطابقان.`);
+            else if (!A.draft.products.some((p) => p.id === b.a) || !A.draft.products.some((p) => p.id === b.b)) add("offers", `الباقة ${i + 1} فيها منتج محذوف.`);
+            if (!(Number.isInteger(b.pct) && b.pct >= 1 && b.pct <= 90)) add("offers", `نسبة خصم الباقة ${i + 1} يجب أن تكون من 1 إلى 90.`);
+            if (b.starts && b.ends && b.starts > b.ends) add("offers", `الباقة ${i + 1}: تاريخ البداية بعد النهاية.`);
         });
 
         if (c.sales.volume && c.sales.volume.enabled) {
             const tiers = c.sales.volume.tiers || [];
-            if (!tiers.length) add("sales", "خصم الكمية مفعّل بدون شرائح.");
+            if (!tiers.length) add("offers", "خصم الكمية مفعّل بدون شرائح.");
             tiers.forEach((t, i) => {
-                if (!(Number.isInteger(t.min) && t.min >= 2 && t.min <= 50)) add("sales", `شريحة خصم الكمية ${i + 1}: عدد القطع يجب أن يكون من 2 إلى 50.`);
-                if (!(Number.isInteger(t.pct) && t.pct >= 1 && t.pct <= 90)) add("sales", `شريحة خصم الكمية ${i + 1}: النسبة يجب أن تكون من 1 إلى 90.`);
+                if (!(Number.isInteger(t.min) && t.min >= 2 && t.min <= 50)) add("offers", `شريحة خصم الكمية ${i + 1}: عدد القطع يجب أن يكون من 2 إلى 50.`);
+                if (!(Number.isInteger(t.pct) && t.pct >= 1 && t.pct <= 90)) add("offers", `شريحة خصم الكمية ${i + 1}: النسبة يجب أن تكون من 1 إلى 90.`);
             });
             const mins = tiers.map((t) => t.min);
-            if (new Set(mins).size !== mins.length) add("sales", "شرائح خصم الكمية فيها عدد قطع مكرر.");
+            if (new Set(mins).size !== mins.length) add("offers", "شرائح خصم الكمية فيها عدد قطع مكرر.");
         }
         if (c.seo && c.seo.google_verification && !/^[A-Za-z0-9_-]{10,100}$/.test(String(c.seo.google_verification).trim().replace(/^.*content=["']?([^"'\s>]+).*$/i, "$1"))) {
             add("contact", "رمز التحقق من جوجل غير صحيح. انسخ الرمز فقط أو وسم meta كاملاً.");
@@ -6104,7 +6207,7 @@
                     <h3 class="dash-h3">الأقل مبيعاً (المعروضة في المتجر)</h3>
                     ${worst.length ? `<ol class="dash-list">${worst.map((t) => row(t.name, t.qty ? piecesAr(t.qty) : "لم يُبع")).join("")}</ol>` : `<p class="adm-muted">لا توجد منتجات معروضة.</p>`}
                     <h3 class="dash-h3">المخزون</h3>
-                    ${tracked.length ? (low.length ? `<ol class="dash-list">${low.slice(0, 8).map((p) => row(p.name, ATHR.stockOf(p) <= 0 ? "نفد" : `باقي ${ATHR.stockOf(p)}`)).join("")}</ol><p class="adm-muted">حد التنبيه: ${Number(cfg().sales.low_stock) || 0} قطع (تتغير من «المبيعات والعروض»).</p>` : `<p class="adm-muted">لا يوجد منتج قرب ينفد (${tracked.length} منتج بمخزون مُتابَع).</p>`) : `<p class="adm-muted">لا يوجد منتج مفعّل له تتبع مخزون، لذلك لا تتوفر أرقام مخزون. فعّل «تتبع المخزون» للمنتج من تعديل المنتج.</p>`}
+                    ${tracked.length ? (low.length ? `<ol class="dash-list">${low.slice(0, 8).map((p) => row(p.name, ATHR.stockOf(p) <= 0 ? "نفد" : `باقي ${ATHR.stockOf(p)}`)).join("")}</ol><p class="adm-muted">حد التنبيه: ${Number(cfg().sales.low_stock) || 0} قطع (تتغير من «المبيعات»).</p>` : `<p class="adm-muted">لا يوجد منتج قرب ينفد (${tracked.length} منتج بمخزون مُتابَع).</p>`) : `<p class="adm-muted">لا يوجد منتج مفعّل له تتبع مخزون، لذلك لا تتوفر أرقام مخزون. فعّل «تتبع المخزون» للمنتج من تعديل المنتج.</p>`}
                 </section>
 
                 <section class="adm-card" id="dashTraffic"><h2>الزيارات والتحويل</h2><p class="adm-muted">جاري التحميل...</p></section>

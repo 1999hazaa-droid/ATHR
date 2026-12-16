@@ -1351,3 +1351,10 @@ html.theme-dark .wa .link-mini { color: #F1B7C0; }
 .ob-dates { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
 .ob-dates label { display: grid; gap: 2px; font-size: 12px; color: var(--a-muted); }
 .oc.is-new { border-color: #A15C00; border-inline-start: 4px solid #A15C00; background: #FFFBF3; }
+
+/* ---------- نطاق الكود ---------- */
+.cp-scope { border: 1px solid var(--a-line); border-radius: 12px; padding: 8px 12px; background: var(--a-surface); }
+.cp-scope summary { cursor: pointer; font-weight: 600; }
+.cp-checks { display: grid; gap: 4px; max-height: 190px; overflow: auto; margin-top: 8px; padding: 6px 0; border-top: 1px dashed var(--a-line); }
+.cp-checks > b { font-size: 13px; color: var(--a-muted); }
+.cp-checks label { display: flex; gap: 8px; align-items: center; font-size: 14px; }

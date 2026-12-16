@@ -3035,3 +3035,12 @@ html.lb-open { overflow: hidden; }
 .unsaved-note { border: 1.5px solid var(--deal); background: color-mix(in srgb, var(--deal) 8%, var(--surface)); display: grid; gap: 4px; }
 .unsaved-note b { color: var(--deal); }
 .unsaved-note p { margin: 0; font-size: 14px; line-height: 1.6; }
+
+/* العروض الحالية */
+.offers-strip { margin: 22px auto; }
+.offers-strip h2 { font-size: 20px; margin: 0 0 10px; }
+.offers-strip ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.offers-strip li > a, .offers-strip li > div { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--line, #E4DEDB); border-radius: 14px; background: var(--surface, #fff); color: inherit; text-decoration: none; }
+.offers-strip li b { font-size: 15px; }
+.offers-strip li span { font-size: 13.5px; opacity: .8; }
+.set-ends { color: #A15C00; font-size: 12px; }

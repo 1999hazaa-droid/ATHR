@@ -1237,8 +1237,11 @@
         if (!ATHR.couponValid(code)) return { error: t("اكتب الكود بالحروف الإنجليزية والأرقام.") };
         try {
             const data = await rest("rpc/check_coupon", { method: "POST", body: { c: code } });
-            if (!data || !data.code) return { error: t("الكود غير صحيح أو انتهت صلاحيته.") };
-            S.coupon = { code: data.code, kind: data.kind, value: Number(data.value), min_total: Number(data.min_total) || 0, phone_bound: Boolean(data.phone_bound) };
+            if (!data || !data.code) {
+                const why = data && data.error;
+                return { error: why === "expired" ? t("انتهت صلاحية هذا الكود.") : why === "not_started" ? t("هذا الكود لم يبدأ بعد.") : why === "used_up" ? t("اكتمل عدد استخدامات هذا الكود.") : t("الكود غير صحيح.") };
+            }
+            S.coupon = { code: data.code, kind: data.kind, value: Number(data.value), min_total: Number(data.min_total) || 0, phone_bound: Boolean(data.phone_bound), ends_at: data.ends_at || null, exclusive: Boolean(data.exclusive), product_ids: data.product_ids || null, category_ids: data.category_ids || null };
             session.set(KEYS.coupon, JSON.stringify(S.coupon));
             if (!quiet) toast(t("تم تفعيل الكود {code} ✓", { code: data.code }));
             return { ok: true };
@@ -1270,6 +1273,21 @@
         return t("خصم {pct}%", { pct: Number(c.value) });
     }
 
+    // شروط الكود بوضوح: المنتجات المشمولة، انتهاؤه، وسبب عدم انطباقه على السلة الحالية
+    function couponNote(c, tt) {
+        const bits = [];
+        if (tt && tt.couponReason === "scope") bits.push(t("لا يوجد في سلتك منتج يشمله الكود"));
+        else if (tt && tt.couponReason === "exclusive") bits.push(t("لا يجتمع مع خصم الباقة أو الكمية المطبّق على سلتك"));
+        else if (ATHR.couponScoped(c)) {
+            const names = (c.product_ids || []).map((id) => productById(id)).filter(Boolean).map((p) => p.name);
+            const cats = (c.category_ids || []).map((id) => (S.categories || []).find((x) => x.id === id)).filter(Boolean).map((x) => x.name);
+            bits.push(t("يشمل: {list}", { list: [...cats, ...names].slice(0, 4).join("، ") + (names.length + cats.length > 4 ? "…" : "") }));
+        }
+        if (c.exclusive) bits.push(t("لا يجتمع مع خصم الباقات والكمية"));
+        if (c.ends_at) bits.push(t("ينتهي {date}", { date: ATHR.muscatParts(c.ends_at).date }));
+        return bits.length ? ` · ${esc(bits.join(" · "))}` : "";
+    }
+
     function renderCouponBox() {
         const box = $("#couponBox");
         if (!box) return;
@@ -1282,7 +1300,7 @@
             const tt = checkoutTotals();
             box.innerHTML = `<div class="coupon-on">
                 <span class="cp-ico" aria-hidden="true">🎟️</span>
-                <span class="cp-txt"><b dir="ltr">${esc(c.code)}</b><small>${esc(couponDesc(c))}${tt.couponShort > 0 ? ` · ${esc(t("أضف {amount} لتفعيله", { amount: money(tt.couponShort) }))}` : ""}${c.phone_bound ? ` · 🔒 ${esc(t("يعمل برقم صاحب الكود فقط"))}` : ""}</small></span>
+                <span class="cp-txt"><b dir="ltr">${esc(c.code)}</b><small>${esc(couponDesc(c))}${tt.couponShort > 0 ? ` · ${esc(t("أضف {amount} لتفعيله", { amount: money(tt.couponShort) }))}` : ""}${couponNote(c, tt)}${c.phone_bound ? ` · 🔒 ${esc(t("يعمل برقم صاحب الكود فقط"))}` : ""}</small></span>
                 <button class="link-btn" type="button" data-coupon-remove>${esc(t("إزالة"))}</button>
             </div>`;
             return;
@@ -2229,14 +2247,14 @@
         const d = selectedDelivery() || ATHR.deliveriesFor(C(), S.country)[0];
         const shipping = ATHR.shippingFor(d, totals.lines, C());
         const coupon = C().sales.coupons === false ? null : S.coupon;
-        const eff = ATHR.couponEffect(coupon, totals.afterDiscount);
+        const eff = ATHR.couponEffect(coupon, totals.afterDiscount, totals);
         const freeWanted = totals.freeShipping || eff.freeShip;
         // بعد الحد: المكتب مجاني، والبيت بالسعر المخفّض (مثل 1 ر.ع)
         const ship = freeWanted ? ATHR.shipAfterFree(C(), d, shipping.cost) : shipping.cost;
         return {
             ...totals, ship, kg: ship === shipping.cost ? shipping.kg : 0, delivery: d,
             freeMissed: freeWanted && ship > 0, shipFull: shipping.cost,
-            coupon: coupon && coupon.code ? coupon : null, couponAmount: eff.amount, couponFree: eff.freeShip, couponShort: eff.short,
+            coupon: coupon && coupon.code ? coupon : null, couponAmount: eff.amount, couponFree: eff.freeShip, couponShort: eff.short, couponReason: eff.reason,
             total: Math.round((totals.afterDiscount - eff.amount + ship) * 1000) / 1000
         };
     }

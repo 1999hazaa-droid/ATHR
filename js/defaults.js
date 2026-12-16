@@ -439,6 +439,13 @@ ATHR.waLink = function (number, text) {
 };
 
 // تاريخ ووقت مسقط
+// اليوم بتوقيت مسقط (YYYY-MM-DD) وفترة سريان عرض الطقم (starts/ends اختيارية)
+ATHR.todayMuscat = () => new Date(Date.now() + 4 * 36e5).toISOString().slice(0, 10);
+ATHR.bundleActive = (b) => {
+    const today = ATHR.todayMuscat();
+    return !((b.starts && b.starts > today) || (b.ends && b.ends < today));
+};
+
 ATHR.muscatParts = function (date = new Date()) {
     const d = date instanceof Date ? date : new Date(date);
     const opt = { timeZone: "Asia/Muscat" };
@@ -474,7 +481,7 @@ ATHR.computeCart = function (cartItems, products, config, country = "OM") {
     const hints = [];
 
     (config.sales.bundles || []).forEach((bundle) => {
-        if (!bundle.enabled || !bundle.a || !bundle.b || bundle.a === bundle.b) return;
+        if (!bundle.enabled || !bundle.a || !bundle.b || bundle.a === bundle.b || !ATHR.bundleActive(bundle)) return;
         const a = byId.get(bundle.a);
         const b = byId.get(bundle.b);
         if (!a || !b) return;
@@ -846,14 +853,27 @@ ATHR.giftWhatsApp = function ({ to, from, msg, occasion, occasionText, link, sto
 ATHR.trimZeros = (text) => String(text).replace(/([.٫]\d*?)0+(?=\s|$)/, "$1").replace(/[.٫](?=\s|$)/, "");
 ATHR.couponCode = (x) => String(x || "").trim().toUpperCase().replace(/\s+/g, "");
 ATHR.couponValid = (x) => /^[A-Z0-9_-]{3,20}$/.test(ATHR.couponCode(x));
-ATHR.couponEffect = function (coupon, afterDiscount) {
-    if (!coupon || !coupon.code) return { amount: 0, freeShip: false, ok: false, short: 0 };
+// ctx (اختياري): { lines, subtotal, discount } من ATHR.computeCart لحساب الأكواد المحصورة بمنتجات أو تصنيفات.
+// نفس قواعد الخادم: الحد الأدنى على المبلغ بعد خصم الباقة/الكمية، والخصم على المنتجات المشمولة فقط.
+ATHR.couponScoped = (coupon) => Boolean(coupon && ((coupon.product_ids && coupon.product_ids.length) || (coupon.category_ids && coupon.category_ids.length)));
+ATHR.couponEffect = function (coupon, afterDiscount, ctx) {
+    const none = { amount: 0, freeShip: false, ok: false, short: 0, reason: "" };
+    if (!coupon || !coupon.code) return none;
+    if (coupon.exclusive && ctx && Number(ctx.discount) > 0) return { ...none, reason: "exclusive" };
+    let base = afterDiscount;
+    if (ATHR.couponScoped(coupon) && ctx && Array.isArray(ctx.lines)) {
+        const pids = coupon.product_ids || [];
+        const cids = coupon.category_ids || [];
+        const elig = ctx.lines.reduce((s, l) => s + (pids.includes(l.product.id) || (l.product.category_id && cids.includes(l.product.category_id)) ? l.total : 0), 0);
+        if (elig <= 0) return { ...none, reason: "scope" };
+        base = ctx.subtotal > 0 ? Math.round(elig * afterDiscount / ctx.subtotal * 1000) / 1000 : 0;
+    }
     const min = Number(coupon.min_total) || 0;
-    if (afterDiscount < min) return { amount: 0, freeShip: false, ok: false, short: Math.round((min - afterDiscount) * 1000) / 1000 };
+    if (afterDiscount < min) return { ...none, short: Math.round((min - afterDiscount) * 1000) / 1000, reason: "min" };
     const value = Number(coupon.value) || 0;
-    if (coupon.kind === "ship") return { amount: 0, freeShip: true, ok: true, short: 0 };
-    const amount = coupon.kind === "fixed" ? Math.min(value, afterDiscount) : Math.round(afterDiscount * Math.min(value, 90) * 10) / 1000;
-    return { amount: Math.round(amount * 1000) / 1000, freeShip: false, ok: true, short: 0 };
+    if (coupon.kind === "ship") return { amount: 0, freeShip: true, ok: true, short: 0, reason: "" };
+    const amount = coupon.kind === "fixed" ? Math.min(value, base) : Math.round(base * Math.min(value, 90) * 10) / 1000;
+    return { amount: Math.round(amount * 1000) / 1000, freeShip: false, ok: true, short: 0, reason: "" };
 };
 // وصف الكود: «خصم 10%» / «خصم 1.000 ر.ع» / «توصيل مجاني»
 ATHR.couponText = function (coupon, config) {
