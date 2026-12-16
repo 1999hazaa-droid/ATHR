@@ -276,6 +276,7 @@
         });
 
         A.serverUpdated = Date.parse(s.data?.updated_at || "") || 0;
+        if (!A.costsLoaded) loadCosts();
         A.server = {
             config: ATHR.fullConfig(s.data?.config || {}),
             categories: (c.data || []).map((x) => ({ id: x.id, name: x.name, name_en: x.name_en || "", slug: x.slug, description: x.description || "", description_en: x.description_en || "", image_url: x.image_url || "" })),
@@ -719,6 +720,7 @@
                         : `<p class="stock-state ${ATHR.stockOf(p) > 0 ? (ATHR.stockOf(p) <= (Number(cfg().sales.low_stock) || 0) ? "low" : "ok") : "out"}">${ATHR.stockOf(p) > 0 ? `متوفر: ${ATHR.stockOf(p)} قطعة${ATHR.stockOf(p) <= (Number(cfg().sales.low_stock) || 0) ? " · قربت تخلص" : ""}` : "نفد من المخزون (0)"}</p>`}
                 </div>
 
+                ${costBox(p)}
                 ${componentsBox(p, base)}
                 <div class="adm-card flat">
                     <h3>صور وفيديو إضافية</h3>
@@ -4370,6 +4372,7 @@
 
     function onInput(e) {
         const t = e.target;
+        if (t.dataset && t.dataset.costFor) return;
         if (bulkInput(t, false)) return;
         if (t.id === "productFilter") {
             A.productFilter = t.value;
@@ -4446,6 +4449,14 @@
 
     async function onChange(e) {
         const t = e.target;
+        if (t.dataset && t.dataset.costFor) { saveCost(t.dataset.costFor, t.value); return; }
+        if (t.id && /^an(Product|Cat|Status|Ch|From|To)$/.test(t.id)) {
+            const S = anState();
+            const k = { anProduct: "product", anCat: "cat", anStatus: "status", anCh: "ch", anFrom: "from", anTo: "to" }[t.id];
+            S[k] = t.value;
+            renderAnalytics();
+            return;
+        }
         if (bulkInput(t, true)) return;
         if (t.closest && t.closest("#waBody") && await waChange(t)) return;
         if (t.dataset.pixel) {
@@ -4639,6 +4650,7 @@
             return;
         }
 
+        if (d.a && /^an-/.test(d.a) && await anClick(d)) return;
         if (d.a && /^mk-/.test(d.a) && await mktClick(d)) return;
         if (d.a && /^(offer|cust)-/.test(d.a) && await customersClick(d)) return;
         if (d.custKind) {
@@ -4749,6 +4761,8 @@
         if (d.copyText) { ATHR.store.copyText(d.copyText, "نُسخ الرابط"); return; }
         if (d.book) { A.book = d.book; renderBook(); return; }
         if (d.offersDays !== undefined) { A.offersDays = Number(d.offersDays); renderTab({ keepScroll: true }); return; }
+        if (d.anP) { anState().p = d.anP; renderAnalytics(); return; }
+        if (d.anG) { anState().gran = d.anG; renderAnalytics(); return; }
         if (d.dashP) { dashState().p = d.dashP; renderDash(); return; }
         if (d.dashM) { dashState().metric = d.dashM; renderDash(); return; }
         if (d.orderPrint) { const o = A.orders.find((x) => x.id === d.orderPrint); if (o) { printOrder(o); logAdmin("طباعة طلب", o.order_no); } return; }
@@ -5553,7 +5567,7 @@
 
     function renderBook() {
         const pending = A.reviews.filter((r) => r.status === "pending").length;
-        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
+        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
         root().innerHTML = `
             <div class="adm-shell">
                 <header class="adm-top">
@@ -5600,6 +5614,7 @@
         if (A.book === "reviews") renderReviews();
         else if (A.book === "stats") renderStats();
         else if (A.book === "dash") renderDash();
+        else if (A.book === "an") renderAnalytics();
         else if (A.book === "customers") renderCustomers();
         else if (["carts", "camp", "tpl", "mkt"].includes(A.book)) mkRender(A.book);
         else renderOrdersList();
@@ -6489,6 +6504,570 @@
                 if (c) ATHR.store.copyText(unsubLink(c), "نُسخ رابط إلغاء الاشتراك ✓");
                 return true;
             }
+            default: return false;
+        }
+    }
+
+    // =====================================================
+    // تحليلات المتجر: كل رقم من الطلبات والمنتجات والزيارات المسجّلة فعلاً
+    // ما لا يوجد له مصدر في البيانات يظهر «غير متوفر» مع السبب، ولا يُقدَّر.
+    // =====================================================
+
+    const AN_PERIODS = [["today", "اليوم"], ["7", "7 أيام"], ["30", "30 يوم"], ["90", "90 يوم"], ["month", "هذا الشهر"], ["prev", "الشهر السابق"], ["custom", "مخصص"]];
+    const AN_STATUS = [["all", "كل الحالات"], ["new", "جديد"], ["preparing", "جاري التجهيز"], ["delivered", "تم التسليم"]];
+    const ORDER_COLS = "id,order_no,ordered_at,created_at,status,hidden,source,channel,customer_name,phone,country,governorate,wilaya,delivery_name,payment_name,payment_type,items,items_text,subtotal,discount,coupon_discount,delivery_price,total,campaign,gift,coupon,discount_label";
+
+    function anState() {
+        if (!A.an) A.an = { p: "30", from: "", to: "", product: "", cat: "", status: "all", ch: "all", gran: "day", orders: null, stats: null, loading: false, err: "", truncated: false, costs: {} };
+        return A.an;
+    }
+
+    async function anPaged(make, pageSize = 1000, maxPages = 12) {
+        const out = [];
+        for (let i = 0; i < maxPages; i++) {
+            const { data, error } = await make().range(i * pageSize, (i + 1) * pageSize - 1);
+            if (error) throw error;
+            out.push(...(data || []));
+            if (!data || data.length < pageSize) return { rows: out, truncated: false };
+        }
+        return { rows: out, truncated: true };
+    }
+
+    async function loadCosts() {
+        try {
+            const { data, error } = await sb.from("product_costs").select("product_id,cost");
+            if (error) throw error;
+            const map = {};
+            (data || []).forEach((r) => { map[r.product_id] = Number(r.cost); });
+            anState().costs = map;
+            A.costsLoaded = true;
+        } catch { /* اختياري: بدون تكاليف تبقى الأرباح غير متوفرة */ }
+    }
+
+    async function anLoad() {
+        const S = anState();
+        if (S.loading) return;
+        S.loading = true;
+        S.err = "";
+        try {
+            const [o, st] = await Promise.all([
+                anPaged(() => sb.from("orders").select(ORDER_COLS).order("ordered_at", { ascending: false })),
+                anPaged(() => sb.from("stats_daily").select("day,key,n").order("day", { ascending: false }), 1000, 30),
+                loadCosts(),
+                mkLoadCampaigns().catch(() => {}),
+                (finState().loaded ? Promise.resolve() : loadFinance().catch(() => {}))
+            ]);
+            S.orders = o.rows;
+            S.truncated = o.truncated;
+            S.stats = st.rows;
+        } catch (e) {
+            S.err = (e && e.message) || "تعذر التحميل";
+        }
+        S.loading = false;
+        if (A.view === "orders" && A.book === "an") renderAnalytics();
+    }
+
+    function anRange() {
+        const S = anState();
+        const today = muscatDay();
+        let from = today, to = today;
+        if (S.p === "7") from = dayAdd(today, -6);
+        else if (S.p === "30") from = dayAdd(today, -29);
+        else if (S.p === "90") from = dayAdd(today, -89);
+        else if (S.p === "month") from = `${today.slice(0, 7)}-01`;
+        else if (S.p === "prev") {
+            const m = addMonths(today.slice(0, 7), -1);
+            from = `${m}-01`;
+            to = dayAdd(`${addMonths(m, 1)}-01`, -1);
+        } else if (S.p === "custom") {
+            from = S.from || dayAdd(today, -29);
+            to = S.to || today;
+            if (from > to) [from, to] = [to, from];
+            if (to > today) to = today;
+            if (dayDiff(from, to) > 730) from = dayAdd(to, -730);
+        }
+        const len = dayDiff(from, to) + 1;
+        return { from, to, len, pFrom: dayAdd(from, -len), pTo: dayAdd(from, -1) };
+    }
+
+    const anProducts = () => (A.draft ? A.draft.products : A.server ? A.server.products : []) || [];
+    const anCats = () => (A.draft ? A.draft.categories : A.server ? A.server.categories : []) || [];
+    const anCatOf = (id) => {
+        const p = anProducts().find((x) => x.id === id);
+        return p ? p.category_id || "" : "";
+    };
+    const anCatName = (id) => (anCats().find((c) => c.id === id) || {}).name || "غير محدد";
+    const anDay = (o) => muscatDay(new Date(o.ordered_at || o.created_at).getTime());
+    const anPct = (a, b) => (b > 0 ? `${Math.round((a / b) * 1000) / 10}%` : NA);
+
+    // الطلبات المطابقة للفلاتر ضمن فترة. الطلبات المخفية تُستبعد دائماً من كل الأرقام.
+    function anOrders(from, to) {
+        const S = anState();
+        return (S.orders || []).filter((o) => {
+            if (o.hidden) return false;
+            const d = anDay(o);
+            if (d < from || d > to) return false;
+            if (S.status !== "all" && o.status !== S.status) return false;
+            if (S.ch !== "all" && (o.channel || "direct") !== S.ch) return false;
+            if (S.product || S.cat) return (o.items || []).some(anMatch);
+            return true;
+        });
+    }
+    const anMatch = (it) => {
+        const S = anState();
+        if (S.product && it.id !== S.product) return false;
+        if (S.cat && anCatOf(it.id) !== S.cat) return false;
+        return true;
+    };
+    const anItemMode = () => Boolean(anState().product || anState().cat);
+    const anCost = (id) => {
+        const c = anState().costs[id];
+        return c === undefined || c === null ? null : Number(c);
+    };
+
+    function anAgg(list) {
+        const item = anItemMode();
+        const a = { n: list.length, sales: 0, delivery: 0, discount: 0, qty: 0, new: 0, preparing: 0, delivered: 0, revCosted: 0, revAll: 0, cost: 0 };
+        list.forEach((o) => {
+            const its = (o.items || []).filter((it) => !item || anMatch(it));
+            a.sales += item ? its.reduce((s, it) => s + Number(it.total || 0), 0) : Number(o.total || 0);
+            a.delivery += Number(o.delivery_price || 0);
+            a.discount += Number(o.discount || 0) + Number(o.coupon_discount || 0);
+            a.qty += its.reduce((s, it) => s + (Number(it.qty) || 0), 0);
+            if (a[o.status] !== undefined) a[o.status]++;
+            its.forEach((it) => {
+                const rev = Number(it.total || 0);
+                const c = anCost(it.id);
+                a.revAll += rev;
+                if (c !== null) { a.revCosted += rev; a.cost += c * (Number(it.qty) || 0); }
+            });
+        });
+        a.sales = r3(a.sales);
+        a.delivery = r3(a.delivery);
+        a.discount = r3(a.discount);
+        a.cost = r3(a.cost);
+        a.avg = a.n ? r3(a.sales / a.n) : 0;
+        a.perOrderQty = a.n ? Math.round((a.qty / a.n) * 100) / 100 : 0;
+        a.net = item ? a.sales : r3(a.sales - a.delivery);
+        a.profit = a.revCosted > 0 ? r3(a.revCosted - a.cost) : null;
+        a.coverage = a.revAll > 0 ? a.revCosted / a.revAll : 0;
+        return a;
+    }
+
+    // عملاء جدد/متكررون: من كل الطلبات الظاهرة (لا يتأثر بفلتر المنتج)
+    function anCustomers(range) {
+        const first = new Map();
+        const all = (anState().orders || []).filter((o) => !o.hidden && o.phone).slice().sort((x, y) => new Date(x.ordered_at || x.created_at) - new Date(y.ordered_at || y.created_at));
+        let fresh = 0, repeat = 0;
+        const seenIn = new Set();
+        all.forEach((o) => {
+            const ph = ATHR.customerWhatsapp(o.phone, o.country || "OM");
+            const d = anDay(o);
+            const had = first.has(ph);
+            if (!had) first.set(ph, d);
+            if (d >= range.from && d <= range.to && !seenIn.has(ph)) {
+                seenIn.add(ph);
+                if (!had) fresh++; else repeat++;
+            }
+        });
+        return { fresh, repeat, active: seenIn.size };
+    }
+
+    function anProductRows(range) {
+        const S = anState();
+        const list = anOrders(range.from, range.to);
+        const prevList = anOrders(range.pFrom, range.pTo);
+        const acc = (orders) => {
+            const m = new Map();
+            orders.forEach((o) => (o.items || []).forEach((it) => {
+                if (anItemMode() && !anMatch(it)) return;
+                const key = it.id || it.label || it.name;
+                if (!key) return;
+                const r = m.get(key) || { id: it.id || "", name: it.name || it.label || "", qty: 0, rev: 0, cost: 0, costed: 0 };
+                const q = Number(it.qty) || 0;
+                r.qty += q;
+                r.rev += Number(it.total) || 0;
+                const c = anCost(it.id);
+                if (c !== null) { r.cost += c * q; r.costed += Number(it.total) || 0; }
+                m.set(key, r);
+            }));
+            return m;
+        };
+        const cur = acc(list);
+        const prev = acc(prevList);
+        const total = Array.from(cur.values()).reduce((s, r) => s + r.rev, 0);
+        const rows = [];
+        const seen = new Set();
+        anProducts().forEach((p) => {
+            if (S.product && p.id !== S.product) return;
+            if (S.cat && p.category_id !== S.cat) return;
+            seen.add(p.id);
+            const r = cur.get(p.id) || { qty: 0, rev: 0, cost: 0, costed: 0 };
+            rows.push({ id: p.id, name: p.name, cat: anCatName(p.category_id), visible: p.is_visible !== false, stock: ATHR.stockOf(p), qty: r.qty, rev: r3(r.rev), unitCost: anCost(p.id), cost: r.costed > 0 ? r3(r.cost) : null, profit: r.costed > 0 ? r3(r.costed - r.cost) : null, partial: r.costed > 0 && r.costed < r.rev - 0.0005, prevQty: (prev.get(p.id) || {}).qty || 0 });
+        });
+        cur.forEach((r, key) => {
+            if (seen.has(key) || seen.has(r.id)) return;
+            rows.push({ id: r.id, name: `${r.name} (غير موجود حالياً)`, cat: "—", visible: false, stock: null, qty: r.qty, rev: r3(r.rev), unitCost: null, cost: r.costed > 0 ? r3(r.cost) : null, profit: r.costed > 0 ? r3(r.costed - r.cost) : null, partial: false, prevQty: (prev.get(key) || {}).qty || 0, gone: true });
+        });
+        const perDay = range.len || 1;
+        rows.forEach((r) => {
+            r.share = total > 0 ? r.rev / total : null;
+            r.turnover = r.stock !== null && r.qty + r.stock > 0 ? r.qty / (r.qty + r.stock) : null;
+            r.cover = r.stock !== null && r.qty > 0 ? Math.round((r.stock / (r.qty / perDay)) * 10) / 10 : null;
+        });
+        return rows.sort((a, b) => b.rev - a.rev || b.qty - a.qty);
+    }
+
+    // ---------- رسوم ----------
+    function anBars(cur, prev, from, step, kind) {
+        const count = cur.length;
+        const max = Math.max(1, ...cur, ...prev);
+        const W = 340, H = 170, padL = 6, padR = 38, padT = 12, padB = 24;
+        const plotW = W - padL - padR, plotH = H - padT - padB;
+        const gw = plotW / count;
+        const bw = Math.max(2, Math.min(18, gw - 2));
+        const y = (v) => padT + plotH - (v / max) * plotH;
+        const fmt = (v) => (kind === "sales" ? (v >= 1000 ? `${Math.round(v / 100) / 10}K` : String(Math.round(v * 10) / 10)) : String(Math.round(v)));
+        const bars = cur.map((v, i) => {
+            const x = W - padR - (i + 1) * gw + (gw - bw) / 2;
+            const label = kind === "sales" ? money(v) : ordersAr(v);
+            const pv = prev[i] || 0;
+            return `<g><title>${dayLabel(dayAdd(from, i * step))}: ${esc(label)}</title>${pv > 0 ? `<rect class="dc-prev" x="${x}" y="${y(pv)}" width="${bw}" height="${padT + plotH - y(pv)}" rx="2"/>` : ""}${v > 0 ? `<rect class="dc-cur" x="${x + bw * 0.15}" y="${y(v)}" width="${bw * 0.7}" height="${padT + plotH - y(v)}" rx="2"/>` : ""}</g>`;
+        }).join("");
+        const grid = [0, max / 2, max].map((v) => `<line class="dc-g" x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}"/><text class="dc-t" x="${W - padR + 4}" y="${y(v) + 3.5}">${fmt(v)}</text>`).join("");
+        return `<svg viewBox="0 0 ${W} ${H}" class="dash-svg" role="img">${grid}${bars}<text class="dc-t" x="${W - padR}" y="${H - 7}" text-anchor="end">${dayLabel(from)}</text><text class="dc-t" x="${padL}" y="${H - 7}" text-anchor="start">${dayLabel(dayAdd(from, (count - 1) * step))}</text></svg>`;
+    }
+
+    function anSeries(list, from, len, step, kind) {
+        const count = Math.ceil(len / step);
+        const arr = new Array(count).fill(0);
+        const item = anItemMode();
+        list.forEach((o) => {
+            const i = Math.floor(dayDiff(from, anDay(o)) / step);
+            if (i < 0 || i >= count) return;
+            arr[i] += kind === "sales" ? (item ? (o.items || []).filter(anMatch).reduce((s, it) => s + Number(it.total || 0), 0) : Number(o.total || 0)) : 1;
+        });
+        return arr;
+    }
+
+    function anHBars(items, fmt) {
+        const max = Math.max(0.0001, ...items.map((i) => i.v));
+        return items.length ? `<div class="hb-list">${items.map((i) => `<div class="hb"><span class="hb-l">${esc(i.l)}</span><span class="hb-t"><i style="width:${Math.max(2, Math.round((i.v / max) * 100))}%"></i></span><b>${fmt(i.v)}</b></div>`).join("")}</div>` : `<p class="adm-muted">لا توجد بيانات في هذه الفترة.</p>`;
+    }
+
+    // ---------- الفترات الزمنية ----------
+    function anBuckets(list, range, gran) {
+        const keyOf = (d) => (gran === "month" ? d.slice(0, 7) : gran === "week" ? dayAdd(d, -new Date(`${d}T00:00:00Z`).getUTCDay()) : d);
+        const m = new Map();
+        const item = anItemMode();
+        list.forEach((o) => {
+            const k = keyOf(anDay(o));
+            const b = m.get(k) || { k, n: 0, sales: 0, done: 0 };
+            b.n++;
+            b.sales += item ? (o.items || []).filter(anMatch).reduce((s, it) => s + Number(it.total || 0), 0) : Number(o.total || 0);
+            if (o.status === "delivered") b.done++;
+            m.set(k, b);
+        });
+        return Array.from(m.values()).sort((a, b) => (a.k < b.k ? 1 : -1));
+    }
+
+    function anRecs(range, cur, prev, rows, traffic, chRows) {
+        const recs = [];
+        const add = (kind, text) => recs.push({ kind, text });
+        rows.forEach((r) => {
+            if (r.qty >= 3 && r.prevQty >= 1 && r.qty >= r.prevQty * 1.5) add("up", `ارتفعت مبيعات «${r.name}»: ${piecesAr(r.qty)} مقابل ${piecesAr(r.prevQty)} في الفترة السابقة.`);
+            if (r.prevQty >= 3 && r.qty <= r.prevQty * 0.5) add("down", `انخفض الطلب على «${r.name}»: ${piecesAr(r.qty)} مقابل ${piecesAr(r.prevQty)} في الفترة السابقة.`);
+            if (r.stock !== null && r.visible) {
+                const low = Number(cfg().sales.low_stock) || 0;
+                if (r.stock <= 0 && (r.qty > 0 || r.prevQty > 0)) add("stock", `«${r.name}» نفد من المخزون وكان عليه طلب (${piecesAr(r.qty || r.prevQty)}). فكّر في إعادة التخزين.`);
+                else if (r.cover !== null && r.cover <= 7) add("stock", `«${r.name}» يكفي نحو ${r.cover} يوم فقط (باقي ${r.stock}) بمعدل بيع الفترة.`);
+                else if (r.stock > 0 && r.stock <= low && r.qty > 0) add("stock", `«${r.name}» قرب يخلص: باقي ${r.stock}.`);
+            }
+        });
+        if (cur.n >= 5 && prev.n >= 5 && prev.avg > 0 && cur.avg < prev.avg * 0.85) add("down", `انخفض متوسط قيمة الطلب إلى ${money(cur.avg)} من ${money(prev.avg)} (-${Math.round((1 - cur.avg / prev.avg) * 100)}%). جرّب باقات أو عروض «اشترِ أكثر».`);
+        if (cur.n >= 5 && prev.n >= 5 && cur.avg > prev.avg * 1.15) add("up", `ارتفع متوسط قيمة الطلب إلى ${money(cur.avg)} من ${money(prev.avg)}.`);
+        if (prev.n >= 5 && cur.n < prev.n * 0.6) add("down", `انخفض عدد الطلبات إلى ${cur.n} من ${prev.n} في الفترة السابقة.`);
+        chRows.forEach((c) => {
+            if (c.v >= 100 && c.o === 0) add("ad", `المصدر «${chName(c.k)}» جلب ${c.v} زيارة ولم يُسجَّل منه أي طلب في الفترة. راجع الإعلان أو صفحة الهبوط.`);
+            else if (c.v >= 100 && traffic.rate > 0 && c.o / c.v < traffic.rate / 3) add("ad", `المصدر «${chName(c.k)}» تحويله ${anPct(c.o, c.v)} وهو أقل بكثير من المعدل العام ${anPct(traffic.web, traffic.visits)}.`);
+        });
+        if (traffic.checkouts >= 10 && traffic.web / traffic.checkouts < 0.5) add("ad", `من بدأوا الطلب (${traffic.checkouts}) أكمل منهم ${traffic.web} فقط. راجع خطوات الدفع والتوصيل.`);
+        const stale = rows.filter((r) => r.visible && r.qty === 0 && r.prevQty === 0);
+        if (stale.length && range.len >= 14 && cur.n >= 5) add("down", `${stale.length} منتج معروض بدون أي مبيعات في الفترتين الأخيرتين، مثل «${stale[0].name}». جرّب عرضاً أو أخفِها.`);
+        return recs;
+    }
+
+    function anTraffic(range) {
+        const S = anState();
+        const rows = (S.stats || []).filter((r) => r.day >= range.from && r.day <= range.to);
+        const sum = (k) => rows.filter((r) => r.key === k).reduce((s, r) => s + Number(r.n || 0), 0);
+        const web = anOrders(range.from, range.to).filter((o) => o.source === "web");
+        const visits = sum("visit");
+        return { visits, views: sum("view"), adds: sum("add"), checkouts: sum("checkout"), web: web.length, rate: visits > 0 ? web.length / visits : 0, has: rows.length > 0, sum, webOrders: web };
+    }
+
+    function anChannels(range, traffic) {
+        const S = anState();
+        const allChannels = new Set(Object.keys(CH_NAMES));
+        const orders = anOrders(range.from, range.to).filter((o) => o.source === "web");
+        orders.forEach((o) => allChannels.add(o.channel || "direct"));
+        return Array.from(allChannels).map((k) => {
+            const os = orders.filter((o) => (o.channel || "direct") === k);
+            return { k, v: traffic.sum(`visit:${k}`), o: os.length, sales: r3(os.reduce((s, o) => s + Number(o.total || 0), 0)) };
+        }).filter((c) => c.v || c.o).sort((a, b) => b.v - a.v || b.o - a.o);
+    }
+
+    function anRowsData(model) {
+        const { range, cur, prev, rows, traffic, chRows } = model;
+        const S = anState();
+        const na = "غير متوفر";
+        const summary = [
+            ["المؤشر", "الفترة الحالية", "الفترة السابقة", "طريقة الحساب"],
+            ["إجمالي المبيعات (ر.ع)", cur.sales, prev.sales, anItemMode() ? "مجموع إجمالي سطور المنتجات المطابقة للفلتر" : "مجموع إجمالي الطلبات بعد الخصم وشامل التوصيل"],
+            ["عدد الطلبات", cur.n, prev.n, "طلبات غير مخفية مطابقة للفلاتر"],
+            ["متوسط قيمة الطلب (ر.ع)", cur.avg, prev.avg, "المبيعات ÷ عدد الطلبات"],
+            ["إجمالي الخصومات (ر.ع)", anItemMode() ? na : cur.discount, anItemMode() ? na : prev.discount, "خصم الطلب + خصم الكود"],
+            ["رسوم التوصيل (ر.ع)", anItemMode() ? na : cur.delivery, anItemMode() ? na : prev.delivery, "مجموع رسوم التوصيل في الطلبات"],
+            ["صافي الإيراد (ر.ع)", cur.net, prev.net, "المبيعات − رسوم التوصيل (لا توجد استرجاعات مسجّلة)"],
+            ["الربح التقديري (ر.ع)", cur.profit === null ? na : cur.profit, prev.profit === null ? na : prev.profit, "للمنتجات التي لها تكلفة فقط"],
+            ["القطع المباعة", cur.qty, prev.qty, "مجموع كميات المنتجات"]
+        ];
+        const products = [["المنتج", "القسم", "القطع المباعة", "الإيراد (ر.ع)", "التكلفة (ر.ع)", "الربح التقديري (ر.ع)", "المتبقي", "معدل حركة المخزون %", "أيام التغطية", "نسبة المساهمة %"],
+            ...rows.map((r) => [r.name, r.cat, r.qty, r.rev, r.cost === null ? na : r.cost, r.profit === null ? na : r.profit, r.stock === null ? "غير مُتابَع" : r.stock, r.turnover === null ? na : Math.round(r.turnover * 1000) / 10, r.cover === null ? na : r.cover, r.share === null ? na : Math.round(r.share * 1000) / 10])];
+        const channels = [["المصدر", "الزيارات", "الطلبات", "المبيعات (ر.ع)", "نسبة التحويل %"], ...chRows.map((c) => [chName(c.k), c.v, c.o, c.sales, c.v ? Math.round((c.o / c.v) * 1000) / 10 : na])];
+        return { summary, products, channels };
+    }
+
+    function anModel() {
+        const range = anRange();
+        const list = anOrders(range.from, range.to);
+        const prevList = anOrders(range.pFrom, range.pTo);
+        const cur = anAgg(list);
+        const prev = anAgg(prevList);
+        const rows = anProductRows(range);
+        const traffic = anTraffic(range);
+        const chRows = anChannels(range, traffic);
+        const recs = anRecs(range, cur, prev, rows, traffic, chRows);
+        return { range, list, prevList, cur, prev, rows, traffic, chRows, recs, cust: anCustomers(range) };
+    }
+
+    function renderAnalytics() {
+        const body = $("#ordersBody");
+        if (!body || A.book !== "an") return;
+        const S = anState();
+        if (!S.orders) {
+            body.innerHTML = S.err ? `<div class="adm-empty">${esc(S.err)} <button class="ab-mini" type="button" data-a="an-reload">إعادة المحاولة</button></div>` : `<div class="adm-empty">جاري تحميل بيانات المتجر...</div>`;
+            if (!S.loading && !S.err) anLoad();
+            return;
+        }
+        if (!A.customersLoaded) loadCustomers().catch(() => {});
+        const m = anModel();
+        const { range, cur, prev, rows, traffic, chRows, recs, cust } = m;
+        const item = anItemMode();
+        const step = range.len > 62 ? 7 : 1;
+        const kpi = (label, val, extra = "", cls = "") => `<div class="dash-k ${cls}"><small>${label}</small><b>${val}</b>${extra}</div>`;
+        const delta = (c, p, ok = true) => (ok ? dashDelta(c, p) : "");
+        const rangeText = range.len === 1 ? dayLabel(range.from) : `${dayLabel(range.from)} ← ${dayLabel(range.to)}`;
+        const exps = dashExpenses(range);
+        const adsCost = exps ? r3(exps.filter((x) => x.c === "ads").reduce((s, x) => s + Number(x.a || 0), 0)) : 0;
+        const prods = anProducts();
+        const sel = (id, opts, val) => `<select class="ai sm" id="${id}">${opts.map(([v, l]) => `<option value="${esc(v)}"${val === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+        const chOpts = [["all", "كل المصادر"], ...Object.keys(CH_NAMES).map((k) => [k, chName(k)])];
+        const catOpts = [["", "كل التصنيفات"], ...anCats().map((c) => [c.id, c.name])];
+        const prodOpts = [["", "كل المنتجات"], ...prods.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), "ar")).map((p) => [p.id, p.name])];
+        const top = rows.filter((r) => r.qty > 0).sort((a, b) => b.qty - a.qty || b.rev - a.rev).slice(0, 8);
+        const topProfit = rows.filter((r) => r.profit !== null && r.profit > 0).sort((a, b) => b.profit - a.profit).slice(0, 8);
+        const bottom = rows.filter((r) => r.qty > 0 && r.visible).sort((a, b) => a.qty - b.qty || a.rev - b.rev).slice(0, 8);
+        const none = rows.filter((r) => r.qty === 0 && r.visible);
+        const lowLimit = Number(cfg().sales.low_stock) || 0;
+        const low = rows.filter((r) => r.stock !== null && r.visible && r.stock <= lowLimit).sort((a, b) => a.stock - b.stock);
+        const sBars = anBars(anSeries(m.list, range.from, range.len, step, "sales"), anSeries(m.prevList, range.pFrom, range.len, step, "sales"), range.from, step, "sales");
+        const oBars = anBars(anSeries(m.list, range.from, range.len, step, "orders"), anSeries(m.prevList, range.pFrom, range.len, step, "orders"), range.from, step, "orders");
+        const catAgg = new Map();
+        rows.forEach((r) => catAgg.set(r.cat, (catAgg.get(r.cat) || 0) + r.rev));
+        const catItems = Array.from(catAgg.entries()).filter(([, v]) => v > 0).map(([l, v]) => ({ l, v: r3(v) })).sort((a, b) => b.v - a.v);
+        const finItems = [{ l: "المبيعات", v: cur.sales }, ...(item ? [] : [{ l: "رسوم التوصيل", v: cur.delivery }, { l: "الخصومات الممنوحة", v: cur.discount }]), ...(cur.profit !== null ? [{ l: "تكلفة المنتجات", v: cur.cost }] : []), ...(adsCost ? [{ l: "مصاريف الإعلانات", v: adsCost }] : [])];
+        const camps = (mk().camps || []).map((c) => ({ l: c.name, v: r3(((anState().orders || []).filter((o) => o.campaign === c.code && !o.hidden)).reduce((s, o) => s + Number(o.total || 0), 0)) })).filter((x) => x.v > 0);
+        const buckets = anBuckets(m.list, range, S.gran).slice(0, 31);
+        const gl = { day: "اليوم", week: "الأسبوع (من الأحد)", month: "الشهر" }[S.gran];
+        const tbl = (head, bodyRows) => `<div class="an-scroll"><table class="adm-table an-table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+        const hiddenCount = (S.orders || []).filter((o) => o.hidden && anDay(o) >= range.from && anDay(o) <= range.to).length;
+        const noCosts = !rows.some((r) => r.unitCost !== null);
+
+        body.innerHTML = `
+        <div class="dash an">
+            <div class="seg dash-periods" role="group" aria-label="الفترة">${AN_PERIODS.map(([v, l]) => `<button type="button" data-an-p="${v}" aria-pressed="${S.p === v}">${l}</button>`).join("")}</div>
+            ${S.p === "custom" ? `<div class="dash-custom"><label class="af"><span>من</span><input class="ai" type="date" id="anFrom" value="${range.from}" max="${muscatDay()}"></label><label class="af"><span>إلى</span><input class="ai" type="date" id="anTo" value="${range.to}" max="${muscatDay()}"></label></div>` : ""}
+            <div class="an-filters">
+                <label class="af"><span>المنتج</span>${sel("anProduct", prodOpts, S.product)}</label>
+                <label class="af"><span>التصنيف</span>${sel("anCat", catOpts, S.cat)}</label>
+                <label class="af"><span>حالة الطلب</span>${sel("anStatus", AN_STATUS, S.status)}</label>
+                <label class="af"><span>مصدر الزيارة</span>${sel("anCh", chOpts, S.ch)}</label>
+            </div>
+            <div class="an-export"><button class="ab ab-soft ab-sm" type="button" data-a="an-xlsx">⬇️ Excel</button><button class="ab ab-soft ab-sm" type="button" data-a="an-csv" data-an-k="products">CSV المنتجات</button><button class="ab ab-soft ab-sm" type="button" data-a="an-csv" data-an-k="orders">CSV الطلبات</button><button class="ab ab-soft ab-sm" type="button" data-a="an-csv" data-an-k="summary">CSV الملخص</button><button class="ab ab-soft ab-sm" type="button" data-a="an-pdf">🖨️ PDF</button></div>
+            <p class="adm-muted dash-range">الفترة: <b>${rangeText}</b> (${range.len} يوم) · تُقارن بـ ${dayLabel(range.pFrom)} ← ${dayLabel(range.pTo)} · ${ordersAr(cur.n)} مطابقة للفلاتر</p>
+            ${S.truncated ? `<p class="adm-note-warn">تنبيه: عدد الطلبات كبير وحُمّل جزء منها فقط، فقد تنقص الأرقام الأقدم.</p>` : ""}
+            ${item ? `<p class="adm-note">فلتر المنتج/التصنيف فعّال: المبيعات والأرباح محسوبة من سطور المنتجات المطابقة فقط، أما الخصومات ورسوم التوصيل فهي على مستوى الطلب كامل فتظهر «غير متوفر».</p>` : ""}
+
+            <section class="adm-card"><h2>💰 المبيعات</h2><div class="dash-grid">
+                ${kpi("إجمالي المبيعات", money(cur.sales), delta(cur.sales, prev.sales), "main")}
+                ${kpi("عدد الطلبات", cur.n, delta(cur.n, prev.n))}
+                ${kpi("متوسط قيمة الطلب", cur.n ? money(cur.avg) : NA, cur.n ? delta(cur.avg, prev.avg) : "")}
+                ${kpi("عملاء جدد", cust.fresh, `<small class="dash-d">أول طلب لهم في الفترة</small>`)}
+                ${kpi("عملاء متكررون", cust.repeat, `<small class="dash-d">من أصل ${cust.active} عميل نشط</small>`)}
+                ${kpi("إجمالي الخصومات", item ? NA : money(cur.discount), item ? "" : delta(cur.discount, prev.discount))}
+                ${kpi("رسوم التوصيل", item ? NA : money(cur.delivery), item ? "" : delta(cur.delivery, prev.delivery))}
+                ${kpi("صافي الإيراد", money(cur.net), `<small class="dash-d">${item ? "من سطور المنتجات" : "المبيعات − التوصيل"} · لا استرجاعات مسجّلة</small>`)}
+                ${kpi("الربح التقديري", cur.profit === null ? NA : money(cur.profit), cur.profit === null ? `<small class="dash-d">أدخل «تكلفة المنتج» في تعديل المنتج</small>` : `<small class="dash-d">يغطي ${Math.round(cur.coverage * 100)}% من المبيعات (المنتجات ذات التكلفة)</small>`)}
+            </div></section>
+
+            <section class="adm-card"><h2>📈 تطور المبيعات</h2>${sBars}<p class="dash-leg"><i class="dc-cur-k"></i> الحالية${step === 7 ? " (عمود = أسبوع)" : ""} <i class="dc-prev-k"></i> السابقة</p>
+                <p class="adm-muted">${money(anAgg(m.list).sales)} مقابل ${money(prev.sales)} في الفترة السابقة.</p></section>
+            <section class="adm-card"><h2>🔁 مقارنة الطلبات بين الفترتين</h2>${oBars}<p class="dash-leg"><i class="dc-cur-k"></i> الحالية <i class="dc-prev-k"></i> السابقة</p>
+                <p class="adm-muted">${ordersAr(cur.n)} مقابل ${ordersAr(prev.n)}.</p></section>
+
+            <section class="adm-card"><h2>🧾 تحليل الطلبات</h2><div class="dash-grid sm">
+                ${kpi("مكتملة (تم التسليم)", cur.delivered)}
+                ${kpi("قيد التنفيذ", cur.new + cur.preparing, `<small class="dash-d">جديد ${cur.new} · تجهيز ${cur.preparing}</small>`)}
+                ${kpi("ملغاة", NA, `<small class="dash-d">النظام لا يسجّل حالة إلغاء</small>`)}
+                ${kpi("مسترجعة", NA, `<small class="dash-d">النظام لا يسجّل الاسترجاع</small>`)}
+                ${kpi("معدل الإلغاء", NA)}
+                ${kpi("متوسط المنتجات بالطلب", cur.n ? cur.perOrderQty : NA, `<small class="dash-d">قطعة لكل طلب</small>`)}
+            </div>
+            <p class="adm-muted">الطلبات المخفية في الدفتر (${hiddenCount} في هذه الفترة) تُستبعد من كل الأرقام لأنها غالباً ملغاة أو مكررة.</p>
+            <div class="seg" role="group" aria-label="التجميع">${[["day", "يومي"], ["week", "أسبوعي"], ["month", "شهري"]].map(([v, l]) => `<button type="button" data-an-g="${v}" aria-pressed="${S.gran === v}">${l}</button>`).join("")}</div>
+            ${buckets.length ? tbl([gl, "الطلبات", "المكتملة", "المبيعات"], buckets.map((b) => `<tr><td>${b.k}</td><td>${b.n}</td><td>${b.done}</td><td>${money(b.sales)}</td></tr>`).join("")) : `<p class="adm-muted">لا توجد طلبات.</p>`}</section>
+
+            <section class="adm-card"><h2>🛍️ تحليل المنتجات</h2>
+                ${noCosts ? `<p class="adm-note">لم تُدخل تكلفة أي منتج بعد، فالتكلفة والربح «غير متوفر». أدخلها من تعديل المنتج ← «تكلفة المنتج».</p>` : ""}
+                <div class="an-lists">
+                    <div><h3 class="dash-h3">الأعلى مبيعاً</h3>${anHBars(top.map((r) => ({ l: r.name, v: r.qty })), (v) => piecesAr(v))}</div>
+                    <div><h3 class="dash-h3">الأعلى ربحاً</h3>${topProfit.length ? anHBars(topProfit.map((r) => ({ l: r.name, v: r.profit })), (v) => money(v)) : `<p class="adm-muted">${noCosts ? "غير متوفر: لا توجد تكاليف." : "لا ربح مسجّل لمنتجات ذات تكلفة."}</p>`}</div>
+                    <div><h3 class="dash-h3">الأقل مبيعاً</h3>${bottom.length ? anHBars(bottom.map((r) => ({ l: r.name, v: r.qty })), (v) => piecesAr(v)) : `<p class="adm-muted">لا توجد بيانات.</p>`}</div>
+                    <div><h3 class="dash-h3">بدون مبيعات (${none.length})</h3>${none.length ? `<ul class="dash-list">${none.slice(0, 12).map((r) => `<li><span>${esc(r.name)}</span><b>0</b></li>`).join("")}</ul>${none.length > 12 ? `<p class="adm-muted">و${none.length - 12} منتج آخر في ملف Excel.</p>` : ""}` : `<p class="adm-muted">كل المنتجات المعروضة لها مبيعات.</p>`}</div>
+                    <div><h3 class="dash-h3">مخزون منخفض (${low.length})</h3>${low.length ? `<ul class="dash-list">${low.map((r) => `<li><span>${esc(r.name)}</span><b>${r.stock <= 0 ? "نفد" : `باقي ${r.stock}`}</b></li>`).join("")}</ul>` : `<p class="adm-muted">لا توجد منتجات تحت حد التنبيه (${lowLimit}).</p>`}</div>
+                </div>
+                <h3 class="dash-h3">تقرير كل المنتجات</h3>
+                ${tbl(["المنتج", "قطع", "الإيراد", "التكلفة", "الربح", "المتبقي", "حركة المخزون", "المساهمة"], rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.qty}</td><td>${money(r.rev)}</td><td>${r.cost === null ? NA : money(r.cost)}</td><td>${r.profit === null ? NA : `${money(r.profit)}${r.partial ? "*" : ""}`}</td><td>${r.stock === null ? "غير مُتابَع" : r.stock}</td><td>${r.turnover === null ? NA : `${Math.round(r.turnover * 100)}%${r.cover !== null ? `<small> · ${r.cover} يوم</small>` : ""}`}</td><td>${r.share === null ? NA : `${Math.round(r.share * 1000) / 10}%`}</td></tr>`).join(""))}
+                <p class="adm-muted">* التكلفة مسجّلة لبعض الطلبات فقط. «غير مُتابَع» = لم تحدد كمية مخزون للمنتج.</p>
+            </section>
+
+            <section class="adm-card"><h2>🗂️ المبيعات حسب التصنيف</h2>${anHBars(catItems, (v) => money(v))}</section>
+            <section class="adm-card"><h2>⚖️ الإيرادات والتكاليف</h2>${anHBars(finItems, (v) => money(v))}
+                <p class="adm-muted">${cur.profit === null ? "تكلفة المنتجات غير متوفرة" : "التكلفة من حقل «تكلفة المنتج»"}${adsCost ? ` · الإعلانات من مصاريفك المسجّلة (${money(adsCost)})` : " · لا توجد مصاريف إعلانات مسجّلة في الفترة"}. المبيعات ليست ربحاً.</p></section>
+
+            <section class="adm-card"><h2>🌐 أداء المتجر والزيارات</h2>
+                ${traffic.has ? `<div class="dash-grid sm">
+                    ${kpi("زيارات", traffic.visits || NA, `<small class="dash-d">تحميلات الصفحات الأولى لا زوار فريدون</small>`)}
+                    ${kpi("أضافوا للسلة", traffic.adds || NA)}
+                    ${kpi("بدأوا الطلب", traffic.checkouts || NA)}
+                    ${kpi("طلبات من المتجر", traffic.web)}
+                    ${kpi("نسبة التحويل", anPct(traffic.web, traffic.visits), `<small class="dash-d">طلبات ÷ زيارات</small>`)}
+                    ${kpi("ترك الطلب بعد البدء", traffic.checkouts > 0 ? `${Math.max(0, Math.round((1 - traffic.web / traffic.checkouts) * 100))}%` : NA, `<small class="dash-d">تقريبي: بدأوا ولم يكملوا</small>`)}
+                </div>
+                ${chRows.length ? tbl(["المصدر", "زيارات", "طلبات", "مبيعات", "تحويل"], chRows.map((c) => `<tr><td>${esc(chName(c.k))}</td><td>${c.v}</td><td>${c.o}</td><td>${money(c.sales)}</td><td>${anPct(c.o, c.v)}</td></tr>`).join("")) : ""}`
+                : `<p class="adm-muted">لا توجد زيارات مسجّلة في هذه الفترة، فالتحويل ${NA}.</p>`}
+                <div class="an-na"><b>غير متوفر حالياً</b><p class="adm-muted">الزوار الفريدون، الجلسات، نوع الجهاز (هاتف/حاسوب)، والصفحات الأكثر زيارة: المتجر لا يسجّلها. تتوفر بربط أداة تحليلات مثل Google Analytics (GA4)، وتقدر تضيف معرّفها من إعدادات التتبع في اللوحة. المعروض هنا يعتمد على عدّاد الزيارات الداخلي وعلى الطلبات الفعلية.</p></div>
+                <h3 class="dash-h3">أداء الحملات (حسب المبيعات)</h3>
+                ${camps.length ? anHBars(camps, (v) => money(v)) : `<p class="adm-muted">لا توجد طلبات منسوبة لحملات بعد. تفاصيلها في «الحملات».</p>`}
+            </section>
+
+            <section class="adm-card"><h2>💡 توصيات من بياناتك</h2>
+                ${recs.length ? `<ul class="an-recs">${recs.slice(0, 14).map((r) => `<li class="${r.kind}"><span aria-hidden="true">${{ up: "📈", down: "📉", stock: "📦", ad: "📣" }[r.kind]}</span><span>${esc(r.text)}</span></li>`).join("")}</ul>` : `<p class="adm-muted">لا توجد تنبيهات مبنية على الأرقام الحالية. تظهر التوصيات عندما تتوفر بيانات كافية للمقارنة (حد أدنى من الطلبات في الفترتين).</p>`}
+                <p class="adm-muted">كل توصية قاعدة رياضية على أرقامك الفعلية، وليست توقعاً.</p></section>
+
+            <section class="adm-card"><details><summary><b>كيف تُحسب المؤشرات؟</b></summary><ul class="an-how">
+                <li><b>المبيعات:</b> مجموع إجمالي الطلبات (بعد الخصومات، شامل رسوم التوصيل). تُستبعد الطلبات المخفية. المبيعات ليست ربحاً.</li>
+                <li><b>صافي الإيراد:</b> المبيعات − رسوم التوصيل. لا توجد استرجاعات مسجّلة في النظام لتُخصم.</li>
+                <li><b>الخصومات:</b> خصم الطلب التلقائي + خصم كود الخصم، كما سُجّلا في كل طلب.</li>
+                <li><b>الربح التقديري:</b> (إيراد المنتج − تكلفته × الكمية) للمنتجات التي أدخلت لها تكلفة فقط، ويظهر مقدار التغطية. لا يشمل التوصيل ولا الإعلانات.</li>
+                <li><b>عملاء جدد:</b> أول طلب للرقم في الفترة. <b>متكررون:</b> طلبوا في الفترة ولهم طلب أسبق.</li>
+                <li><b>معدل حركة المخزون:</b> المباع ÷ (المباع + المتبقي). <b>أيام التغطية:</b> المتبقي ÷ متوسط البيع اليومي في الفترة.</li>
+                <li><b>نسبة المساهمة:</b> إيراد المنتج ÷ إيراد كل المنتجات المعروضة في التقرير.</li>
+                <li><b>نسبة التحويل:</b> الطلبات من المتجر ÷ الزيارات المسجّلة. <b>ترك الطلب:</b> 1 − (الطلبات ÷ من بدأوا الطلب)، تقريبي.</li>
+                <li><b>الإلغاء والاسترجاع:</b> غير مسجّلين كحالات في النظام، لذلك لا تُحسب نسبهم.</li>
+            </ul></details></section>
+        </div>`;
+    }
+
+    // ---------- التصدير ----------
+    function anFileName(ext) { return `roa-analytics-${anRange().from}_${anRange().to}.${ext}`; }
+    function csvText(rows) {
+        return `﻿${rows.map((r) => r.map((v) => { const s = String(v === null || v === undefined ? "" : v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",")).join("\r\n")}`;
+    }
+    function anDownloadBlob(blob, name) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
+    function anExport(kind) {
+        const m = anModel();
+        const d = anRowsData(m);
+        if (kind === "xlsx") {
+            XL.download(XL.workbook([
+                { name: "الملخص", rows: d.summary, widths: [26, 16, 16, 60] },
+                { name: "المنتجات", rows: d.products, widths: [34, 16, 12, 14, 14, 16, 12, 16, 12, 14] },
+                { name: "المصادر", rows: d.channels, widths: [16, 10, 10, 14, 14] },
+                { name: "الطلبات", rows: ordersRows(m.list), widths: [12, 12, 10, 22, 16, 12, 14, 14, 50, 8, 10, 9, 12, 10, 9, 10, 14, 12, 14, 7] }
+            ]), anFileName("xlsx"));
+            logAdmin("تصدير تحليلات", "Excel", `${m.range.from} ← ${m.range.to}`);
+            toast("نُزّل ملف Excel");
+            return;
+        }
+        if (kind === "pdf") { anPrint(m, d); return; }
+        const rows = kind === "orders" ? ordersRows(m.list) : kind === "products" ? d.products : d.summary;
+        anDownloadBlob(new Blob([csvText(rows)], { type: "text/csv;charset=utf-8" }), anFileName("csv").replace("analytics", `analytics-${kind}`));
+        logAdmin("تصدير تحليلات", `CSV ${kind}`, `${m.range.from} ← ${m.range.to}`);
+        toast("نُزّل ملف CSV");
+    }
+    function anPrint(m, d) {
+        const w = window.open("", "_blank");
+        if (!w) { toast("اسمح بالنوافذ المنبثقة ثم أعد المحاولة"); return; }
+        const t = (rows, cols) => `<table><thead><tr>${rows[0].slice(0, cols).map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.slice(1).map((r) => `<tr>${r.slice(0, cols).map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+        w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تحليلات المتجر ${m.range.from} - ${m.range.to}</title><style>
+            body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;margin:22px;color:#111;font-size:13px}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:18px 0 6px}
+            table{width:100%;border-collapse:collapse;margin:6px 0}th,td{border:1px solid #bbb;padding:5px 7px;text-align:right}th{background:#f1f1f1}small{color:#555}li{margin:3px 0}</style></head><body>
+            <h1>تحليلات متجر ${esc(ATHR.storeName(cfg()))}</h1><small>الفترة ${m.range.from} ← ${m.range.to} · مقارنة بـ ${m.range.pFrom} ← ${m.range.pTo}</small>
+            <h2>الملخص</h2>${t(d.summary, 4)}<h2>التوصيات</h2><ul>${m.recs.length ? m.recs.map((r) => `<li>${esc(r.text)}</li>`).join("") : "<li>لا توجد تنبيهات.</li>"}</ul>
+            <h2>المنتجات</h2>${t(d.products, 8)}<h2>المصادر</h2>${t(d.channels, 5)}
+            <p><small>المبيعات ليست أرباحاً. الأرقام من قاعدة بيانات المتجر، وغير المتوفر يعني عدم وجود بيانات.</small></p></body></html>`);
+        w.document.close();
+        setTimeout(() => w.print(), 400);
+    }
+
+    // ---------- تكلفة المنتج (للمدير فقط) ----------
+    function costBox(p) {
+        const c = anState().costs[p.id];
+        return `<div class="adm-card flat cost-box"><label class="af"><span>🏷️ تكلفة المنتج (ر.ع) <small class="adm-muted">للمدير فقط · لا تظهر للزبائن</small></span><input class="ai" type="number" inputmode="decimal" step="0.001" min="0" data-cost-for="${esc(p.id)}" value="${c === undefined ? "" : c}" placeholder="مثال: 1.250"></label>
+            <small class="adm-muted">تُستخدم لحساب الربح التقديري في «التحليلات». تُحفظ فوراً، ولا تحتاج «نشر».</small></div>`;
+    }
+    async function saveCost(id, raw) {
+        const v = String(raw).trim();
+        if (v === "") {
+            const { error } = await sb.from("product_costs").delete().eq("product_id", id);
+            if (error) { toast("تعذر الحفظ"); return; }
+            delete anState().costs[id];
+            toast("حُذفت التكلفة");
+            return;
+        }
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < 0 || n >= 100000) { toast("اكتب تكلفة صحيحة"); return; }
+        const { error } = await sb.from("product_costs").upsert({ product_id: id, cost: n, updated_at: new Date().toISOString() });
+        if (error) { toast("تعذر الحفظ"); return; }
+        anState().costs[id] = n;
+        logAdmin("تعديل تكلفة منتج", (anProducts().find((x) => x.id === id) || {}).name || id, "");
+        toast("حُفظت التكلفة ✓");
+    }
+
+    async function anClick(d) {
+        const S = anState();
+        switch (d.a) {
+            case "an-reload": S.err = ""; S.orders = null; renderAnalytics(); return true;
+            case "an-xlsx": anExport("xlsx"); return true;
+            case "an-csv": anExport(d.anK); return true;
+            case "an-pdf": anExport("pdf"); return true;
             default: return false;
         }
     }

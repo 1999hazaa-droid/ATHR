@@ -1370,3 +1370,29 @@ html.theme-dark .wa .link-mini { color: #F1B7C0; }
 .mk-msg pre,.mk-msgrow pre{white-space:pre-wrap;font:inherit;background:rgba(0,0,0,.04);border-radius:10px;padding:10px;margin:6px 0}
 .mk-msgrow{border-bottom:1px solid rgba(0,0,0,.08);padding:10px 0}
 .adm-tabs,.adm-tabs[role=tablist]{overflow-x:auto}
+
+/* ===== تحليلات المتجر ===== */
+.an{display:flex;flex-direction:column;gap:14px}
+.an-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.an-filters .af{min-width:0}.an-filters select{width:100%}
+.an-export{display:flex;flex-wrap:wrap;gap:6px}
+.an-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.an-table{min-width:520px;font-size:.85rem}
+.an-table td,.an-table th{white-space:nowrap;text-align:right;padding:6px 8px}
+.an-table td:first-child{white-space:normal;min-width:120px}
+.an-lists{display:grid;grid-template-columns:1fr;gap:14px}
+.an-recs{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:8px}
+.an-recs li{display:flex;gap:8px;align-items:flex-start;padding:9px 11px;border-radius:12px;background:rgba(127,127,127,.1);line-height:1.6}
+.an-recs li.up{border-inline-start:3px solid #2e9d5b}.an-recs li.down{border-inline-start:3px solid #d9534f}
+.an-recs li.stock{border-inline-start:3px solid #e0a020}.an-recs li.ad{border-inline-start:3px solid #4a7fd9}
+.an-how{padding-inline-start:18px;line-height:1.8;margin:8px 0 0}
+.an-na{margin-top:10px;padding:10px 12px;border-radius:12px;border:1px dashed rgba(127,127,127,.5)}
+.an-na p{margin:4px 0 0}
+.adm-note-warn{padding:8px 10px;border-radius:10px;background:rgba(224,160,32,.16)}
+.hb-list{display:flex;flex-direction:column;gap:7px}
+.hb{display:grid;grid-template-columns:minmax(70px,34%) 1fr auto;gap:8px;align-items:center;font-size:.85rem}
+.hb-l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb-t{height:9px;border-radius:6px;background:rgba(127,127,127,.18);overflow:hidden}
+.hb-t i{display:block;height:100%;border-radius:6px;background:var(--a-primary)}
+.cost-box .af input{max-width:200px}
+@media(min-width:760px){.an-filters{grid-template-columns:repeat(4,minmax(0,1fr))}.an-lists{grid-template-columns:repeat(2,1fr)}}
