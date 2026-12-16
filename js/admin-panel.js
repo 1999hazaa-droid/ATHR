@@ -4731,6 +4731,7 @@
         if (d.a && /^an-/.test(d.a) && await anClick(d)) return;
         if (d.a && /^ad-/.test(d.a) && await adClick(d)) return;
         if (d.a && /^sp-/.test(d.a) && await spClick(d)) return;
+        if (d.a && /^iv-/.test(d.a) && await ivClick(d)) return;
         if (d.a && /^mk-/.test(d.a) && await mktClick(d)) return;
         if (d.a && /^(offer|cust)-/.test(d.a) && await customersClick(d)) return;
         if (d.custKind) {
@@ -5689,7 +5690,7 @@
 
     function renderBook() {
         const pending = A.reviews.filter((r) => r.status === "pending").length;
-        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["ads", "📢 الإعلانات"], ["support", `🎧 خدمة العملاء${((A.sp && A.sp.rows) || []).filter((x) => x.status === "new").length ? ` (${A.sp.rows.filter((x) => x.status === "new").length})` : ""}`], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
+        const tabs = [["dash", "📊 المؤشرات"], ["orders", "الطلبات"], ["customers", "العملاء"], ["carts", "🛒 السلات"], ["camp", "📣 الحملات"], ["tpl", "💬 القوالب"], ["mkt", "📈 التسويق"], ["an", "🔍 التحليلات"], ["ads", "📢 الإعلانات"], ["inventory", "📦 المخزون"], ["support", `🎧 خدمة العملاء${((A.sp && A.sp.rows) || []).filter((x) => x.status === "new").length ? ` (${A.sp.rows.filter((x) => x.status === "new").length})` : ""}`], ["reviews", `التقييمات${pending ? ` (${pending})` : ""}`], ["stats", "الأداء"]];
         root().innerHTML = `
             <div class="adm-shell">
                 <header class="adm-top">
@@ -5739,6 +5740,7 @@
         else if (A.book === "an") renderAnalytics();
         else if (A.book === "ads") renderAds();
         else if (A.book === "support") renderSupportBook();
+        else if (A.book === "inventory") renderInventory();
         else if (A.book === "customers") renderCustomers();
         else if (["carts", "camp", "tpl", "mkt"].includes(A.book)) mkRender(A.book);
         else renderOrdersList();
@@ -7365,6 +7367,347 @@
                 renderSupportBook();
                 toast("انحفظ ✓");
                 return true;
+            }
+        }
+        return false;
+    }
+
+    // =====================================================
+    //  📦 المخزون والمشتريات
+    //  الكمية الفارغة = المنتج بدون متابعة مخزون (ما نخترع كميات). كل تغيير في الكمية يُسجَّل في سجل الحركات من قاعدة البيانات.
+    //  حد التنبيه العام هو نفس «التنبيه عندما تصير الكمية» في إعدادات المبيعات، ولكل منتج حد خاص اختياري.
+    // =====================================================
+    const IV_KINDS = { sale: "بيع", cancel: "إلغاء طلب", return: "إرجاع", purchase: "استلام مشتريات", adjust: "تعديل يدوي", opening: "رصيد افتتاحي" };
+    const IV_ERR = {
+        reason_required: "اكتب سبباً واضحاً (3 أحرف على الأقل).", bad_qty: "الكمية غير صحيحة.", forbidden: "هذه العملية للإدارة فقط.",
+        order_not_found: "رقم الطلب غير موجود.", no_sale_recorded: "ما فيه خصم مخزون مسجّل لهذا الطلب (طلب قبل تفعيل التتبع أو منتجاته بدون متابعة)، فما نرجع شي.",
+        nothing_to_restore: "ما فيه كمية تنرجع: إما رُجعت من قبل أو المنتجات بدون متابعة.", already_applied: "هذا الطلب سبق وتطبّق عليه خصم/إرجاع مخزون.",
+        nothing_tracked: "منتجات هذا الطلب بدون متابعة كمية، ما فيه شي ينخصم.", not_receivable: "هذي الدفعة مو بانتظار الاستلام.", empty: "الدفعة بدون منتجات."
+    };
+    const ivErrText = (e) => {
+        const m = String((e && e.message) || "");
+        if (m.startsWith("untracked|")) return `فعّل متابعة الكمية أولاً (سجّل رصيداً افتتاحياً) للمنتجات: ${m.split("|")[1]}`;
+        if (m.startsWith("insufficient|")) { const [, n, q] = m.split("|"); return `الكمية الحالية لـ «${n}» (${q}) أقل من المطلوب.`; }
+        const key = Object.keys(IV_ERR).find((k) => m.includes(k));
+        return IV_ERR[key] || "تعذّرت العملية، تحقق من البيانات وحاول مرة ثانية.";
+    };
+    function ivState() {
+        if (!A.iv) A.iv = { sec: "over", prods: null, lvl: {}, sup: [], pur: [], items: [], moves: null, loading: false, err: "", f: "all", q: "", p: "30", mq: "", draft: null };
+        return A.iv;
+    }
+    async function ivLoad(force) {
+        const D = ivState();
+        if (D.loading) return;
+        D.loading = true; D.err = "";
+        try {
+            const [pr, cf, su, pu, pi] = await Promise.all([
+                sb.from("products").select("id,name,color_id,stock,is_available,is_visible,category_id").order("sort_order", { ascending: true }).limit(1000),
+                sb.from("inventory_cfg").select("product_id,reorder_level"),
+                sb.from("suppliers").select("*").order("created_at", { ascending: false }),
+                sb.from("purchases").select("*").order("created_at", { ascending: false }).limit(300),
+                sb.from("purchase_items").select("*").limit(5000)
+            ]);
+            [pr, cf, su, pu, pi].forEach((x) => { if (x.error) throw x.error; });
+            D.prods = pr.data || []; D.lvl = {}; (cf.data || []).forEach((r) => { D.lvl[r.product_id] = r.reorder_level; });
+            D.sup = su.data || []; D.pur = pu.data || []; D.items = pi.data || [];
+            await loadCosts();
+            if (!anState().orders) anLoad().then(() => { if (A.view === "orders" && A.book === "inventory") renderInventory(); }).catch(() => {});
+            if (force) D.moves = null;
+        } catch { D.err = "تعذّر تحميل بيانات المخزون، تأكد من الاتصال."; }
+        D.loading = false;
+        if (A.view === "orders" && A.book === "inventory") renderInventory();
+    }
+    async function ivLoadMoves() {
+        const D = ivState();
+        const days = Number(D.p) || 30;
+        const from = new Date(Date.now() - days * 864e5).toISOString();
+        const { data, error } = await sb.from("stock_movements").select("*").gte("at", from).order("at", { ascending: false }).limit(2000);
+        D.moves = error ? [] : data || [];
+        if (error) toast("تعذّر تحميل سجل الحركات");
+        if (A.view === "orders" && A.book === "inventory") renderInventory();
+    }
+    const ivName = (p) => { try { return ATHR.productLabel(p, cfg()); } catch { return p.name; } };
+    const ivProd = (id) => (ivState().prods || []).find((x) => x.id === id);
+    const ivLvl = (p) => { const v = ivState().lvl[p.id]; return v === null || v === undefined ? Number(cfg().sales.low_stock) || 0 : Number(v); };
+    const ivCost = (id) => { const c = (anState().costs || {})[id]; return Number.isFinite(c) ? c : null; };
+    function ivStatus(p) {
+        if (p.stock === null || p.stock === undefined) return p.is_available === false ? ["off", "غير متاح يدوياً"] : ["none", "بدون متابعة"];
+        if (p.stock <= 0) return ["out", "نفد"];
+        if (p.stock <= ivLvl(p)) return ["low", "قربت تخلص"];
+        return ["ok", "متوفر"];
+    }
+    function ivRows() {
+        const D = ivState();
+        return (D.prods || []).filter((p) => p.is_visible !== false).map((p) => ({ p, st: ivStatus(p)[0], lvl: ivLvl(p), cost: ivCost(p.id) }));
+    }
+    function ivValue(rows) {
+        let v = 0, missing = 0;
+        rows.forEach((r) => { if (r.p.stock > 0) { if (r.cost === null) missing++; else v += r.p.stock * r.cost; } });
+        return { v: r3(v), missing };
+    }
+    function ivSold(range) {
+        const orders = (anState().orders || []).filter((o) => !o.hidden && new Date(o.ordered_at || o.created_at).getTime() >= range);
+        const m = {};
+        orders.forEach((o) => (o.items || []).forEach((it) => { const x = m[it.id] || (m[it.id] = { q: 0, o: 0 }); x.q += Number(it.qty) || 0; x.o += 1; }));
+        return m;
+    }
+    function ivDatasets() {
+        const D = ivState(), rows = ivRows();
+        const qty = [["المنتج", "الكمية", "الحالة", "حد إعادة الطلب", "تكلفة الوحدة", "قيمة المخزون (بالتكلفة)"]].concat(rows.map((r) => [ivName(r.p), r.p.stock === null ? "بدون متابعة" : r.p.stock, ivStatus(r.p)[1], r.lvl, r.cost === null ? "غير متوفر" : r.cost, r.p.stock > 0 && r.cost !== null ? r3(r.p.stock * r.cost) : r.p.stock > 0 ? "غير متوفر" : 0]));
+        const re = [["المنتج", "الكمية", "حد إعادة الطلب", "النقص عن الحد"]].concat(rows.filter((r) => r.st === "low" || r.st === "out").map((r) => [ivName(r.p), r.p.stock, r.lvl, Math.max(0, r.lvl - r.p.stock)]));
+        const out = [["المنتج", "الكمية"]].concat(rows.filter((r) => r.st === "out").map((r) => [ivName(r.p), 0]));
+        const moves = [["التاريخ", "المنتج", "التغيير", "الكمية بعد", "النوع", "السبب", "رقم الطلب", "المستخدم"]].concat((D.moves || []).map((m) => { const p = ivProd(m.product_id); return [muscatTime(m.at), p ? ivName(p) : m.product_id, m.delta, m.stock_after === null ? "" : m.stock_after, IV_KINDS[m.kind] || m.kind, m.reason || "", m.order_no || "", m.actor || ""]; }));
+        const val = ivValue(rows);
+        const summary = [["البند", "القيمة"], ["قيمة المخزون بتكلفة الشراء المسجّلة", val.v], ["منتجات بكمية موجودة بدون تكلفة مسجّلة (غير محسوبة)", val.missing], ["قربت تخلص", rows.filter((r) => r.st === "low").length], ["نفدت", rows.filter((r) => r.st === "out").length], ["بدون متابعة كمية", rows.filter((r) => r.st === "none").length]];
+        return { summary, qty, re, out, moves };
+    }
+    function ivExport(kind) {
+        const d = ivDatasets();
+        const stamp = muscatDay();
+        if (kind === "xlsx") {
+            XL.download(XL.workbook([{ name: "الملخص", rows: d.summary, widths: [46, 16] }, { name: "الكميات", rows: d.qty, widths: [34, 14, 14, 14, 14, 20] }, { name: "إعادة الطلب", rows: d.re, widths: [34, 10, 14, 14] }, { name: "النافدة", rows: d.out, widths: [34, 10] }, { name: "حركة المخزون", rows: d.moves, widths: [20, 30, 10, 12, 16, 30, 12, 24] }]), `roa-inventory-${stamp}.xlsx`);
+            logAdmin("تصدير تقرير مخزون", "Excel", stamp); toast("نُزّل ملف Excel"); return;
+        }
+        const pick = { qty: d.qty, re: d.re, out: d.out, moves: d.moves }[kind] || d.qty;
+        anDownloadBlob(new Blob([csvText(pick)], { type: "text/csv;charset=utf-8" }), `roa-inventory-${kind}-${stamp}.csv`);
+        logAdmin("تصدير تقرير مخزون", `CSV ${kind}`, stamp); toast("نُزّل ملف CSV");
+    }
+    function ivProductRow(r) {
+        const [cls, label] = ivStatus(r.p);
+        return `<div class="iv-row s-${cls}"><div class="iv-main"><b>${esc(ivName(r.p))}</b><span class="iv-badge s-${cls}">${label}</span></div>
+            <div class="iv-sub"><span>الكمية: <b>${r.p.stock === null ? "—" : r.p.stock}</b></span><span>حد التنبيه: ${r.lvl}</span><span>التكلفة: ${r.cost === null ? NA : money(r.cost)}</span></div>
+            <button class="ab-mini" type="button" data-a="iv-adj" data-iv-id="${esc(r.p.id)}">تعديل الكمية</button></div>`;
+    }
+    function renderInventory() {
+        const body = $("#ordersBody");
+        if (!body || A.book !== "inventory") return;
+        const D = ivState();
+        if (!D.prods) {
+            body.innerHTML = D.err ? `<div class="adm-empty">${esc(D.err)} <button class="ab-mini" type="button" data-a="iv-reload">إعادة المحاولة</button></div>` : `<div class="adm-empty">جاري تحميل المخزون...</div>`;
+            if (!D.loading && !D.err) ivLoad();
+            return;
+        }
+        const rows = ivRows();
+        const secs = [["over", "نظرة عامة"], ["qty", "الكميات"], ["reorder", "إعادة الطلب"], ["moves", "الحركة"], ["flow", "الأكثر/الأقل حركة"], ["buy", "الموردون والمشتريات"]];
+        const nav = `<div class="chips">${secs.map(([k, l]) => `<button class="chip${D.sec === k ? " on" : ""}" type="button" data-a="iv-sec" data-iv-k="${k}">${l}</button>`).join("")}</div>`;
+        const kpi = (l, v, c = "") => `<div class="dash-k ${c}"><small>${l}</small><b>${v}</b></div>`;
+        let inner = "";
+        if (D.sec === "over") {
+            const val = ivValue(rows);
+            const none = rows.filter((r) => r.st === "none").length;
+            inner = `<div class="dash-kpis">${kpi("بكمية مسجّلة", rows.filter((r) => r.p.stock !== null).length)}${kpi("قربت تخلص", rows.filter((r) => r.st === "low").length, "warn")}${kpi("نفدت", rows.filter((r) => r.st === "out").length, "warn")}${kpi("قيمة المخزون (بالتكلفة)", val.v ? money(val.v) : NA)}</div>
+                ${none ? `<p class="adm-note">${none} منتج بدون متابعة كمية: لا يُحسب لها مخزون ولا تنبيه. سجّل لها رصيداً افتتاحياً من «الكميات» حين تعرف الكمية الفعلية. ما نضيف أي كمية من عندنا.</p>` : ""}
+                ${val.missing ? `<p class="adm-note">${val.missing} منتج له كمية ولا توجد تكلفة شراء مسجّلة، فهو غير محسوب في قيمة المخزون. سجّل التكلفة من لوحة الأرباح/المشتريات.</p>` : ""}
+                <p class="adm-note">الخصم عند الطلب تلقائي من المتجر، ويمنع الطلب بأكثر من المتوفر. الإلغاء والإرجاع يُسجَّلان يدوياً من هنا حتى لا تتغير حالات الطلبات ولا أرقام المبيعات.</p>
+                <div class="iv-actions"><button class="ab ab-soft" type="button" data-a="iv-order" data-iv-k="cancel">↩️ إلغاء طلب وإرجاع كمياته</button><button class="ab ab-soft" type="button" data-a="iv-order" data-iv-k="return">📦 إرجاع منتجات طلب</button><button class="ab ab-soft" type="button" data-a="iv-order" data-iv-k="deduct">➖ خصم كميات طلب يدوي</button></div>
+                <div class="iv-actions"><button class="ab ab-primary" type="button" data-a="iv-xlsx">⬇️ تقارير المخزون (Excel)</button></div>`;
+        } else if (D.sec === "qty") {
+            const q = D.q.trim().toLowerCase();
+            const list = rows.filter((r) => (D.f === "all" || r.st === D.f) && (!q || ivName(r.p).toLowerCase().includes(q)));
+            const chip = (k, l) => `<button class="chip${D.f === k ? " on" : ""}" type="button" data-a="iv-filter" data-iv-k="${k}">${l}</button>`;
+            inner = `<input class="ai" id="ivQ" type="search" placeholder="بحث باسم المنتج" value="${esc(D.q)}"><div class="chips">${chip("all", "الكل")}${chip("ok", "متوفر")}${chip("low", "قربت تخلص")}${chip("out", "نفد")}${chip("none", "بدون متابعة")}</div>
+                <div class="iv-list">${list.slice(0, 200).map(ivProductRow).join("") || `<div class="adm-empty">لا توجد منتجات.</div>`}</div>
+                <div class="iv-actions"><button class="ab ab-ghost" type="button" data-a="iv-csv" data-iv-k="qty">CSV الكميات</button></div>`;
+        } else if (D.sec === "reorder") {
+            const low = rows.filter((r) => r.st === "low").sort((a, b) => a.p.stock - b.p.stock), out = rows.filter((r) => r.st === "out");
+            inner = `<h3 class="bk-title">🔴 نفدت (${out.length})</h3><div class="iv-list">${out.map(ivProductRow).join("") || `<div class="adm-empty">لا شي نافد.</div>`}</div>
+                <h3 class="bk-title">🟠 تحتاج إعادة طلب (${low.length})</h3><div class="iv-list">${low.map((r) => ivProductRow(r)).join("") || `<div class="adm-empty">لا شي قارب على النفاد.</div>`}</div>
+                <div class="iv-actions"><button class="ab ab-ghost" type="button" data-a="iv-csv" data-iv-k="re">CSV إعادة الطلب</button><button class="ab ab-ghost" type="button" data-a="iv-csv" data-iv-k="out">CSV النافدة</button></div>`;
+        } else if (D.sec === "moves") {
+            if (!D.moves) { ivLoadMoves(); inner = `<div class="adm-empty">جاري تحميل الحركات...</div>`; }
+            else {
+                const q = D.mq.trim().toLowerCase();
+                const list = D.moves.filter((m) => { const p = ivProd(m.product_id); return !q || (p && ivName(p).toLowerCase().includes(q)) || String(m.order_no || "").toLowerCase().includes(q); });
+                inner = `<div class="chips">${[["7", "7 أيام"], ["30", "30 يوم"], ["90", "90 يوم"], ["365", "سنة"]].map(([k, l]) => `<button class="chip${D.p === k ? " on" : ""}" type="button" data-a="iv-period" data-iv-k="${k}">${l}</button>`).join("")}</div>
+                    <input class="ai" id="ivMQ" type="search" placeholder="منتج أو رقم طلب" value="${esc(D.mq)}">
+                    <p class="adm-muted">${list.length} حركة${D.moves.length >= 2000 ? " (أحدث 2000)" : ""}. الإضافة بـ + والخصم بـ −.</p>
+                    <ul class="iv-moves">${list.slice(0, 300).map((m) => { const p = ivProd(m.product_id); return `<li><b class="${m.delta > 0 ? "pos" : "neg"}">${m.delta > 0 ? "+" : ""}${m.delta}</b><span class="iv-m-main">${esc(p ? ivName(p) : "منتج محذوف")}<small>${esc(IV_KINDS[m.kind] || m.kind)}${m.reason ? ` · ${esc(m.reason)}` : ""}${m.order_no ? ` · ${esc(m.order_no)}` : ""}</small><small>${esc(muscatTime(m.at))} · ${esc(m.actor || "")} · بعدها: ${m.stock_after === null ? "—" : m.stock_after}</small></span></li>`; }).join("") || `<li>لا توجد حركات في الفترة.</li>`}</ul>
+                    <div class="iv-actions"><button class="ab ab-ghost" type="button" data-a="iv-csv" data-iv-k="moves">CSV الحركة</button></div>`;
+            }
+        } else if (D.sec === "flow") {
+            if (!anState().orders) inner = `<div class="adm-empty">جاري تحميل الطلبات...</div>`;
+            else {
+                const days = Number(D.p) || 30, sold = ivSold(Date.now() - days * 864e5);
+                const all = rows.map((r) => ({ r, q: (sold[r.p.id] || {}).q || 0, o: (sold[r.p.id] || {}).o || 0 }));
+                const top = all.filter((x) => x.q > 0).sort((a, b) => b.q - a.q).slice(0, 10), slow = all.slice().sort((a, b) => a.q - b.q || ivName(a.r.p).localeCompare(ivName(b.r.p))).slice(0, 10);
+                const li = (x) => `<li><span>${esc(ivName(x.r.p))}</span><b>${x.q} قطعة</b><small>${x.o} طلب · مخزون: ${x.r.p.stock === null ? "—" : x.r.p.stock}</small></li>`;
+                inner = `<div class="chips">${[["7", "7 أيام"], ["30", "30 يوم"], ["90", "90 يوم"], ["365", "سنة"]].map(([k, l]) => `<button class="chip${D.p === k ? " on" : ""}" type="button" data-a="iv-period" data-iv-k="${k}">${l}</button>`).join("")}</div>
+                    <p class="adm-muted">من الطلبات الفعلية في المتجر (بدون المخفية).${anState().truncated ? " ⚠️ عدد الطلبات كبير والتحميل جزئي." : ""}</p>
+                    <h3 class="bk-title">🔥 الأكثر حركة</h3><ul class="iv-rank">${top.map(li).join("") || "<li>لا توجد مبيعات في الفترة.</li>"}</ul>
+                    <h3 class="bk-title">🐢 الأقل حركة (بما فيها اللي ما انباعت)</h3><ul class="iv-rank">${slow.map(li).join("")}</ul>`;
+            }
+        } else {
+            inner = ivBuyHtml();
+        }
+        body.innerHTML = `<div class="iv">${nav}${inner}</div>`;
+    }
+    const purTotal = (id) => { const it = ivState().items.filter((x) => x.purchase_id === id); const known = it.every((x) => x.unit_cost !== null && x.unit_cost !== undefined); return { qty: it.reduce((s, x) => s + x.qty, 0), val: known && it.length ? r3(it.reduce((s, x) => s + x.qty * Number(x.unit_cost), 0)) : null }; };
+    function ivBuyHtml() {
+        const D = ivState();
+        const PS = { ordered: "بانتظار الاستلام", received: "تم الاستلام", cancelled: "ملغية" };
+        return `<div class="iv-actions"><button class="ab ab-primary" type="button" data-a="iv-pur-new">➕ عملية شراء</button><button class="ab ab-soft" type="button" data-a="iv-sup-new">➕ مورّد</button></div>
+            <h3 class="bk-title">🧾 المشتريات (${D.pur.length})</h3>
+            <div class="iv-list">${D.pur.map((u) => { const s = D.sup.find((x) => x.id === u.supplier_id); const t = purTotal(u.id); return `<div class="iv-row"><div class="iv-main"><b>${esc(s ? s.name : "بدون مورّد")}${u.ref ? ` · ${esc(u.ref)}` : ""}</b><span class="iv-badge s-${u.status === "received" ? "ok" : u.status === "cancelled" ? "out" : "low"}">${PS[u.status]}</span></div>
+                <div class="iv-sub"><span>${esc(u.bought_at)}</span><span>${t.qty} قطعة</span><span>${t.val === null ? "التكلفة غير مكتملة" : money(t.val)}</span></div>
+                <span class="iv-btns"><button class="ab-mini" type="button" data-a="iv-pur-open" data-iv-id="${esc(u.id)}">تفاصيل</button>${u.status === "ordered" ? `<button class="ab-mini" type="button" data-a="iv-pur-recv" data-iv-id="${esc(u.id)}">✅ تأكيد الاستلام</button><button class="ab-mini" type="button" data-a="iv-pur-cancel" data-iv-id="${esc(u.id)}">إلغاء</button>` : ""}</span></div>`; }).join("") || `<div class="adm-empty">ما سجّلت عمليات شراء. القسم اختياري.</div>`}</div>
+            <h3 class="bk-title">🏭 الموردون (${D.sup.length})</h3>
+            <div class="iv-list">${D.sup.map((s) => `<div class="iv-row"><div class="iv-main"><b>${esc(s.name)}</b>${s.active ? "" : `<span class="iv-badge s-out">موقوف</span>`}</div><div class="iv-sub"><span dir="ltr">${esc(s.phone || "")}</span><span>${esc(s.email || "")}</span></div>${s.notes ? `<small>${esc(s.notes)}</small>` : ""}<button class="ab-mini" type="button" data-a="iv-sup-edit" data-iv-id="${esc(s.id)}">تعديل</button></div>`).join("") || `<div class="adm-empty">لا يوجد موردون مسجّلون.</div>`}</div>`;
+    }
+    function openIvAdj(id) {
+        const p = ivProd(id); if (!p) return;
+        const lv = ivState().lvl[id];
+        const c = ivCost(id);
+        openOrderSheet(`${offerSheetHead("📦 " + esc(ivName(p)))}<div class="af-stack">
+            <p class="adm-note">الكمية الحالية: <b>${p.stock === null ? "بدون متابعة" : p.stock}</b>. كل تعديل يُسجَّل بتاريخه واسمك وسببه.</p>
+            <label class="af"><span>${p.stock === null ? "الرصيد الافتتاحي (الكمية الفعلية الموجودة الآن)" : "الكمية الجديدة بعد التعديل"}</span><input class="ai" id="ivNew" type="number" min="0" step="1" inputmode="numeric" value="${p.stock === null ? "" : p.stock}"></label>
+            <label class="af"><span>السبب (مطلوب)</span><input class="ai" id="ivWhy" maxlength="200" placeholder="${p.stock === null ? "رصيد افتتاحي بعد الجرد" : "مثال: جرد، تلف، فرق عدّ"}" value="${p.stock === null ? "رصيد افتتاحي" : ""}"></label>
+            <label class="af"><span>حد تنبيه «إعادة الطلب» لهذا المنتج (اختياري، الفارغ = الحد العام ${Number(cfg().sales.low_stock) || 0})</span><input class="ai" id="ivLvl" type="number" min="0" step="1" value="${lv === null || lv === undefined ? "" : lv}"></label>
+            <label class="af"><span>تكلفة شراء الوحدة (اختياري)</span><input class="ai" id="ivCost" type="number" min="0" step="0.001" value="${c === null ? "" : c}"></label>
+            <button class="ab ab-primary ab-block" type="button" data-a="iv-adj-save" data-iv-id="${esc(id)}">حفظ</button></div>`);
+    }
+    function ivSupForm(s) {
+        openOrderSheet(`${offerSheetHead(s ? "✏️ تعديل مورّد" : "➕ مورّد جديد")}<div class="af-stack">
+            <label class="af"><span>الاسم</span><input class="ai" id="svN" maxlength="120" value="${esc(s ? s.name : "")}"></label>
+            <label class="af"><span>الجوال / واتساب</span><input class="ai" id="svP" maxlength="40" dir="ltr" value="${esc(s ? s.phone || "" : "")}"></label>
+            <label class="af"><span>البريد</span><input class="ai" id="svE" maxlength="120" dir="ltr" value="${esc(s ? s.email || "" : "")}"></label>
+            <label class="af"><span>ملاحظات</span><textarea class="ai" id="svT" rows="2" maxlength="1000">${esc(s ? s.notes || "" : "")}</textarea></label>
+            <label class="af"><span><input type="checkbox" id="svA"${!s || s.active ? " checked" : ""}> نشط</span></label>
+            <button class="ab ab-primary ab-block" type="button" data-a="iv-sup-save" data-iv-id="${s ? esc(s.id) : ""}">حفظ</button></div>`);
+    }
+    function ivPurForm() {
+        const D = ivState();
+        D.draft = D.draft || [];
+        const prods = (D.prods || []).filter((p) => p.is_visible !== false);
+        openOrderSheet(`${offerSheetHead("➕ عملية شراء")}<div class="af-stack">
+            <p class="adm-note">تسجيل الشراء لا يغيّر المخزون. تزيد الكمية فقط عند «تأكيد الاستلام». تكلفة الوحدة اختيارية.</p>
+            <label class="af"><span>المورّد (اختياري)</span><select class="ai" id="puS"><option value="">—</option>${D.sup.filter((s) => s.active).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select></label>
+            <div class="two"><label class="af"><span>تاريخ الشراء</span><input class="ai" id="puD" type="date" value="${muscatDay()}"></label><label class="af"><span>رقم الفاتورة</span><input class="ai" id="puR" maxlength="80"></label></div>
+            <label class="af"><span>تكلفة الشحن (اختياري)</span><input class="ai" id="puSh" type="number" min="0" step="0.001"></label>
+            <div class="af"><span>المنتجات</span><div id="puRows">${D.draft.map((x, i) => `<div class="iv-pi"><span>${esc(ivName(ivProd(x.product_id) || { name: "؟" }))} × ${x.qty}${x.unit_cost !== null ? ` @ ${x.unit_cost}` : ""}</span><button class="ab-mini" type="button" data-a="iv-pi-del" data-iv-k="${i}">حذف</button></div>`).join("") || `<small>لم تُضف منتجات.</small>`}</div></div>
+            <div class="two"><label class="af"><span>منتج</span><select class="ai" id="puP">${prods.map((p) => `<option value="${esc(p.id)}">${esc(ivName(p))}</option>`).join("")}</select></label><label class="af"><span>الكمية</span><input class="ai" id="puQ" type="number" min="1" step="1" inputmode="numeric"></label></div>
+            <label class="af"><span>تكلفة الوحدة (اختياري)</span><input class="ai" id="puC" type="number" min="0" step="0.001"></label>
+            <button class="ab ab-soft ab-block" type="button" data-a="iv-pi-add">+ أضف للمنتجات</button>
+            <label class="af"><span>ملاحظات</span><textarea class="ai" id="puN" rows="2" maxlength="1000"></textarea></label>
+            <button class="ab ab-primary ab-block" type="button" data-a="iv-pur-save">حفظ عملية الشراء</button></div>`);
+    }
+    async function ivClick(d) {
+        const D = ivState();
+        const refresh = async () => { await ivLoad(true); };
+        switch (d.a) {
+            case "iv-reload": D.err = ""; D.prods = null; renderInventory(); return true;
+            case "iv-sec": D.sec = d.ivK; renderInventory(); return true;
+            case "iv-filter": D.f = d.ivK; renderInventory(); return true;
+            case "iv-period": D.p = d.ivK; D.moves = null; renderInventory(); return true;
+            case "iv-xlsx": ivExport("xlsx"); return true;
+            case "iv-csv": ivExport(d.ivK); return true;
+            case "iv-adj": openIvAdj(d.ivId); return true;
+            case "iv-adj-save": {
+                const p = ivProd(d.ivId); if (!p) return true;
+                const raw = $("#ivNew").value.trim(), why = $("#ivWhy").value.trim();
+                const lvRaw = $("#ivLvl").value.trim(), cRaw = $("#ivCost").value.trim();
+                if (raw === "" && p.stock === null && lvRaw === "" && cRaw === "") { toast("ما غيّرت شي"); return true; }
+                try {
+                    if (raw !== "") {
+                        const n = Number(raw);
+                        if (!Number.isInteger(n) || n < 0) { toast("الكمية رقم صحيح من صفر وأكثر"); return true; }
+                        if (n !== p.stock) {
+                            const { error } = await sb.rpc("inventory_adjust", { p_product: p.id, p_new: n, p_reason: why, p_kind: p.stock === null ? "opening" : "adjust" });
+                            if (error) { toast(ivErrText(error)); return true; }
+                        }
+                    }
+                    const lvl = lvRaw === "" ? null : Math.max(0, Math.floor(Number(lvRaw) || 0));
+                    if ((ivState().lvl[p.id] ?? null) !== lvl) {
+                        const { error } = lvl === null ? await sb.from("inventory_cfg").delete().eq("product_id", p.id) : await sb.from("inventory_cfg").upsert({ product_id: p.id, reorder_level: lvl, updated_at: new Date().toISOString() });
+                        if (error) { toast("تعذّر حفظ حد التنبيه"); return true; }
+                    }
+                    if (cRaw !== "" && Number(cRaw) >= 0 && ivCost(p.id) !== Number(cRaw)) {
+                        const { error } = await sb.from("product_costs").upsert({ product_id: p.id, cost: Number(cRaw), updated_at: new Date().toISOString() });
+                        if (error) { toast("تعذّر حفظ التكلفة"); return true; }
+                    }
+                } catch { toast("تعذّر الحفظ، حاول مرة ثانية"); return true; }
+                logAdmin("تعديل مخزون", ivName(p), why || "حدود/تكلفة");
+                closeOrderSheet(); toast("انحفظ ✓");
+                await refresh();
+                // نزامن نسخة المحرر (المنشورة والمسودة) مع الكمية الجديدة حتى لا ترجّع مسودة قديمة كمية عدّلناها
+                const fresh = ivProd(p.id);
+                if (fresh) [A.server, A.draft].forEach((src) => { const x = src && (src.products || []).find((y) => y.id === p.id); if (x) { x.stock = fresh.stock; x.is_available = fresh.is_available; } });
+                return true;
+            }
+            case "iv-order": {
+                const k = d.ivK;
+                const title = k === "cancel" ? "↩️ إلغاء طلب وإرجاع كمياته" : k === "return" ? "📦 إرجاع منتجات طلب" : "➖ خصم كميات طلب يدوي";
+                openOrderSheet(`${offerSheetHead(title)}<div class="af-stack">
+                    <p class="adm-note">${k === "deduct" ? "للطلبات اليدوية/المنسوخة من واتساب فقط، ولا ينخصم طلب سبق تسجيل خصمه." : "ترجع للمخزون الكميات اللي انخصمت فعلاً لهذا الطلب، مرة وحدة فقط. حالة الطلب وأرقام المبيعات ما تتغير."}</p>
+                    <label class="af"><span>رقم الطلب</span><input class="ai" id="ivO" dir="ltr" placeholder="RO-12345" maxlength="20"></label>
+                    <label class="af"><span>السبب (مطلوب)</span><input class="ai" id="ivOW" maxlength="200" placeholder="${k === "cancel" ? "طلب ملغي" : k === "return" ? "المنتج رجع سليم" : "طلب يدوي"}"></label>
+                    <button class="ab ab-primary ab-block" type="button" data-a="iv-order-go" data-iv-k="${k}">تنفيذ</button></div>`);
+                return true;
+            }
+            case "iv-order-go": {
+                const no = $("#ivO").value.trim().toUpperCase(), why = $("#ivOW").value.trim();
+                if (!no) { toast("اكتب رقم الطلب"); return true; }
+                const k = d.ivK;
+                if (!(await askConfirm(`${k === "deduct" ? "خصم كميات" : k === "cancel" ? "إلغاء وإرجاع كميات" : "إرجاع كميات"} الطلب ${no}؟`, "تنفيذ"))) return true;
+                const { data, error } = k === "deduct" ? await sb.rpc("inventory_order_deduct", { p_order_no: no, p_reason: why }) : await sb.rpc("inventory_order_return", { p_order_no: no, p_kind: k, p_reason: why });
+                if (error) { toast(ivErrText(error)); return true; }
+                const list = (data.restored || data.deducted || []).map((x) => `${x.product} × ${x.qty}`).join("، ");
+                logAdmin(k === "deduct" ? "خصم مخزون طلب" : k === "cancel" ? "إلغاء طلب وإرجاع مخزون" : "إرجاع مخزون طلب", no, list);
+                closeOrderSheet(); toast(`تم: ${list}`); D.moves = null; await refresh(); return true;
+            }
+            case "iv-sup-new": ivSupForm(null); return true;
+            case "iv-sup-edit": ivSupForm(D.sup.find((x) => x.id === d.ivId)); return true;
+            case "iv-sup-save": {
+                const row = { name: $("#svN").value.trim(), phone: $("#svP").value.trim() || null, email: $("#svE").value.trim() || null, notes: $("#svT").value.trim() || null, active: $("#svA").checked };
+                if (!row.name) { toast("اكتب اسم المورّد"); return true; }
+                const { error } = d.ivId ? await sb.from("suppliers").update(row).eq("id", d.ivId) : await sb.from("suppliers").insert(row);
+                if (error) { toast("تعذّر الحفظ"); return true; }
+                logAdmin(d.ivId ? "تعديل مورّد" : "إضافة مورّد", row.name, "");
+                closeOrderSheet(); await refresh(); return true;
+            }
+            case "iv-pur-new": D.draft = []; ivPurForm(); return true;
+            case "iv-pi-add": {
+                const q = Number($("#puQ").value), c = $("#puC").value.trim();
+                if (!Number.isInteger(q) || q < 1) { toast("اكتب كمية صحيحة"); return true; }
+                D.draft.push({ product_id: $("#puP").value, qty: q, unit_cost: c === "" ? null : Math.max(0, Number(c) || 0) });
+                const keep = { s: $("#puS").value, d: $("#puD").value, r: $("#puR").value, sh: $("#puSh").value, n: $("#puN").value };
+                ivPurForm(); $("#puS").value = keep.s; $("#puD").value = keep.d; $("#puR").value = keep.r; $("#puSh").value = keep.sh; $("#puN").value = keep.n; return true;
+            }
+            case "iv-pi-del": {
+                const keep = { s: $("#puS").value, d: $("#puD").value, r: $("#puR").value, sh: $("#puSh").value, n: $("#puN").value };
+                D.draft.splice(Number(d.ivK), 1); ivPurForm(); $("#puS").value = keep.s; $("#puD").value = keep.d; $("#puR").value = keep.r; $("#puSh").value = keep.sh; $("#puN").value = keep.n; return true;
+            }
+            case "iv-pur-save": {
+                if (!D.draft || !D.draft.length) { toast("أضف منتجاً واحداً على الأقل"); return true; }
+                const sh = $("#puSh").value.trim();
+                const { data, error } = await sb.from("purchases").insert({ supplier_id: $("#puS").value || null, ref: $("#puR").value.trim() || null, bought_at: $("#puD").value || muscatDay(), shipping_cost: sh === "" ? null : Math.max(0, Number(sh) || 0), notes: $("#puN").value.trim() || null }).select("id").single();
+                if (error) { toast("تعذّر الحفظ"); return true; }
+                const { error: e2 } = await sb.from("purchase_items").insert(D.draft.map((x) => ({ ...x, purchase_id: data.id })));
+                if (e2) { await sb.from("purchases").delete().eq("id", data.id); toast("تعذّر حفظ المنتجات"); return true; }
+                logAdmin("تسجيل عملية شراء", $("#puR").value.trim() || data.id, `${D.draft.length} منتج`);
+                D.draft = []; closeOrderSheet(); toast("انسجلت. المخزون يزيد عند تأكيد الاستلام"); await refresh(); return true;
+            }
+            case "iv-pur-open": {
+                const u = D.pur.find((x) => x.id === d.ivId); if (!u) return true;
+                const it = D.items.filter((x) => x.purchase_id === u.id), s = D.sup.find((x) => x.id === u.supplier_id);
+                openOrderSheet(`${offerSheetHead("🧾 " + esc(u.ref || "عملية شراء"))}<div class="af-stack"><p class="adm-note">${esc(s ? s.name : "بدون مورّد")} · ${esc(u.bought_at)}${u.received_at ? ` · استُلمت ${esc(muscatTime(u.received_at))}` : ""}${u.actor ? ` · ${esc(u.actor)}` : ""}${u.shipping_cost !== null && u.shipping_cost !== undefined ? ` · شحن ${money(u.shipping_cost)}` : ""}</p>
+                    <ul class="iv-rank">${it.map((x) => `<li><span>${esc(ivName(ivProd(x.product_id) || { name: "؟" }))}</span><b>${x.qty} قطعة</b><small>${x.unit_cost === null || x.unit_cost === undefined ? "تكلفة غير مسجّلة" : `${money(x.unit_cost)} للوحدة`}</small></li>`).join("")}</ul>${u.notes ? `<p>${esc(u.notes)}</p>` : ""}</div>`);
+                return true;
+            }
+            case "iv-pur-recv": {
+                const u = D.pur.find((x) => x.id === d.ivId); if (!u) return true;
+                if (!(await askConfirm("تأكيد استلام البضاعة؟ ستزيد كميات المخزون ولا يمكن التراجع إلا بتسوية مسجّلة.", "تأكيد الاستلام"))) return true;
+                const upd = (D.items.filter((x) => x.purchase_id === u.id).some((x) => x.unit_cost !== null && x.unit_cost !== undefined)) && await askConfirm("تحدّث تكلفة المنتجات في لوحة الأرباح إلى تكلفة هذه الدفعة؟ (يغيّر حساب الربح للمنتجات المذكورة)", "نعم حدّث");
+                const { error } = await sb.rpc("purchase_receive", { p_id: u.id, p_update_cost: Boolean(upd) });
+                if (error) { toast(ivErrText(error)); return true; }
+                logAdmin("استلام مشتريات", u.ref || u.id, upd ? "مع تحديث التكلفة" : "");
+                toast("تم الاستلام وزاد المخزون ✓"); D.moves = null; await refresh(); return true;
+            }
+            case "iv-pur-cancel": {
+                const u = D.pur.find((x) => x.id === d.ivId); if (!u) return true;
+                if (!(await askConfirm("إلغاء عملية الشراء؟ ما تأثر المخزون.", "إلغاء"))) return true;
+                const { error } = await sb.from("purchases").update({ status: "cancelled" }).eq("id", u.id).eq("status", "ordered");
+                if (error) { toast("تعذّر الإلغاء"); return true; }
+                logAdmin("إلغاء عملية شراء", u.ref || u.id, ""); await refresh(); return true;
             }
         }
         return false;
