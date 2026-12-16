@@ -2333,7 +2333,7 @@
         let lastFail = "other";
         for (let attempt = 0; attempt < 4 && !saved; attempt++) {
             try {
-                await rest("orders", { method: "POST", body: order, prefer: "return=minimal", timeout: 15000 });
+                await rest("orders", { method: "POST", body: order, timeout: 15000 });
                 saved = true;
             } catch (error) {
                 if (String(error.code) === "23505" || error.status === 409) {
@@ -3823,7 +3823,7 @@
         const left = [];
         for (const it of list) {
             if (Date.now() - it.at > 7 * 864e5) continue;
-            try { await rest("orders", { method: "POST", body: it.order, prefer: "return=minimal", timeout: 8000 }); }
+            try { await rest("orders", { method: "POST", body: it.order, timeout: 8000 }); }
             catch (e) { if (String(e.code) !== "23505" && e.status !== 409) left.push(it); }
         }
         try { localStorage.setItem(PENDING_KEY, JSON.stringify(left)); } catch { /* */ }
