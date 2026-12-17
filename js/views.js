@@ -1101,7 +1101,7 @@
             ${V.tiles(v)}
             ${V.giftBanner(v, lay.gifts)}
             ${lay.best.length ? V.rail(v, { id: "best", title: V.bestTitle(v), items: lay.best }) : ""}
-            ${V.offersStrip(v)}
+            <!-- قسم «العروض الحالية» محذوف من الرئيسية بطلب المالك (الدالة V.offersStrip باقية) -->
             ${sets ? V.rail(v, { id: "sets", title: ct(v, "sales.sets_title") || t("أطقم بسعر أقل"), cards: sets }) : ""}
             ${lay.fresh.length ? V.rail(v, { id: "new", title: ct(v, "sales.new_title") || t("وصل حديثاً"), items: lay.fresh }) : ""}
             <section class="catalog section" id="catalog" aria-labelledby="catalog-t">
