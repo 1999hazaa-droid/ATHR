@@ -671,9 +671,22 @@
     // HOME
     // =====================================================
 
+    // لا نعرض إعلاناً مربوطاً بقسم أو بعروض ليس فيها منتج متوفر الآن
+    V.adLive = function (v, ad) {
+        const link = String((ad && ad.link) || "");
+        const m = /\/c\/([^/?#]+)/.exec(link);
+        if (m) {
+            const slug = decodeURIComponent(m[1]);
+            const cat = v.categories.find((c) => c.slug === slug);
+            return !cat || v.products.some((p) => p.category_id === cat.id && p.is_available !== false);
+        }
+        if (/\/search\/\?[^#]*\bsale=1/.test(link)) return v.products.some((p) => p.is_available !== false && Number(p.old_price) > Number(p.price));
+        return true;
+    };
+
     V.ad = function (v) {
         if (!v.cfg.ad.show) return "";
-        const parts = ATHR.adSlides(v.cfg).map((s, i) => V.adSlide(v, s, i)).filter(Boolean);
+        const parts = ATHR.adSlides(v.cfg).filter((s) => V.adLive(v, s)).map((s, i) => V.adSlide(v, s, i)).filter(Boolean);
         if (!parts.length) return "";
         if (parts.length === 1) return `<section class="ad wrap" id="ad">${parts[0]}</section>`;
         // أكثر من إعلان: الزبون يسحب يمين ويسار، والنقاط تحت توضح وين وصل
@@ -700,7 +713,7 @@
             const poster = V.adPoster(ad.image_url);
             const animUrl = V.asset(ad.image_url);
             const imgAttrs = poster ? `src="${esc(poster)}" data-anim="${esc(animUrl)}" data-poster="${esc(poster)}"` : `src="${esc(animUrl)}"`;
-            return open(`<img ${imgAttrs} alt="${esc(txt("image_alt") || "")}" width="900" height="418"${first ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}>`, "ad-media");
+            return open(`<img ${imgAttrs} alt="${esc(txt("image_alt") || "")}" width="1560" height="600"${first ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}>`, "ad-media");
         }
         if (ad.type === "video" && ad.video_url) {
             // نسخة الفيديو المضغوطة من بناء المتجر (تشتغل في كل الجوالات) + صورة غلاف تظهر فوراً
