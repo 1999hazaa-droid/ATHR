@@ -1466,3 +1466,14 @@ html.theme-dark .wa .link-mini { color: #F1B7C0; }
 .dl h3{margin:6px 0 0;font-size:15px}
 .iv-row.dl-s-failed{border-inline-start:4px solid #c0392b}.iv-row.dl-s-out{border-inline-start:4px solid #2a6fd6}.iv-row.dl-s-delivered{border-inline-start:4px solid #2e8b57}
 .iv-badge.dl-b-delivered{background:#cfe9d6;color:#1d5a33}.iv-badge.dl-b-failed{background:#f3c9c4;color:#7a1f14}.iv-badge.dl-b-out{background:#cfe0f6;color:#173f78}.iv-badge.dl-b-ready{background:#f6e3a1;color:#5a4300}
+
+/* أداء إعلانات الصفحة الرئيسية */
+.adsl-list { display: grid; gap: 10px; margin-top: 10px; }
+.adsl-card { border: 1px solid var(--a-line, #e4dccd); border-radius: 12px; padding: 10px 12px; background: #fff; }
+.adsl-card header { display: grid; gap: 2px; margin-bottom: 8px; }
+.adsl-card header span { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.adsl-card header em { font-style: normal; font-size: 12px; }
+.adsl-g { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.adsl-m { display: grid; gap: 1px; align-content: start; }
+.adsl-m small { font-size: 12px; color: var(--a-muted, #7a6f62); }
+.adsl-m b { font-size: 17px; }

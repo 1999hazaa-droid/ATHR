@@ -1031,6 +1031,7 @@
         // نفس فيديو الإعلان يكمل بدون ما يرجع يتحمّل من البداية
         document.querySelectorAll("#ad video").forEach((nv) => { const o = old.get(nv.getAttribute("src")); if (o && o !== nv) nv.replaceWith(o); });
         setupAdSlider();
+        setupAdImpressions();
         playAd();
         homeFavRail();
     }
@@ -1159,6 +1160,64 @@
         }
         adSchedule();
     }
+
+    // قياس الإعلانات: ظهور (إعلان ظاهر ≥60% لمدة ثانية، مرة لكل جلسة) ونقر. أرقام مجهولة بلا بيانات شخصية، ولا تُسجَّل من جهاز المالك أو المعاينة
+    function adLog(key, event) {
+        try {
+            if (!key || trackingOff()) return;
+            if (event === "imp") {
+                const sk = `athr_adi_${key}`;
+                if (session.get(sk)) return;
+                session.set(sk, "1");
+            }
+            fetch(`${API.url}/rest/v1/rpc/ad_slide_log`, {
+                method: "POST",
+                headers: { apikey: API.key, "Content-Type": "application/json" },
+                body: JSON.stringify({ p_ad: key, p_event: event, p_sid: cartSid(), p_device: window.innerWidth < 760 ? "m" : "d" }),
+                keepalive: true
+            }).catch(() => {});
+        } catch { /* اختياري */ }
+    }
+    let adImpIo = null;
+    const adImpTimers = new Map();
+    // الإعلان ما زال ظاهراً فعلاً (≥60% من مساحته داخل الشاشة) لحظة التسجيل
+    function adStillVisible(el) {
+        if (!el || !el.isConnected) return false;
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) return false;
+        const w = Math.min(r.right, window.innerWidth) - Math.max(r.left, 0);
+        const h = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
+        return w > 0 && h > 0 && (w * h) / (r.width * r.height) >= 0.6;
+    }
+    function setupAdImpressions() {
+        if (adImpIo) { adImpIo.disconnect(); adImpIo = null; }
+        adImpTimers.forEach((t) => clearTimeout(t));
+        adImpTimers.clear();
+        if (trackingOff() || !("IntersectionObserver" in window)) return;
+        const timers = adImpTimers;
+        adImpIo = new IntersectionObserver((entries) => {
+            entries.forEach((en) => {
+                const key = en.target.getAttribute("data-ad");
+                if (!key) return;
+                if (en.isIntersecting && en.intersectionRatio >= 0.6) {
+                    if (timers.has(en.target)) return;
+                    timers.set(en.target, setTimeout(() => {
+                        timers.delete(en.target);
+                        if (!document.hidden && adStillVisible(en.target)) adLog(key, "imp");
+                    }, 1000));
+                } else if (timers.has(en.target)) {
+                    clearTimeout(timers.get(en.target));
+                    timers.delete(en.target);
+                }
+            });
+        }, { threshold: [0, 0.6, 1] });
+        document.querySelectorAll("#ad [data-ad]").forEach((el) => adImpIo.observe(el));
+    }
+    document.addEventListener("click", (e) => {
+        const a = e.target && e.target.closest ? e.target.closest("#ad a[href]") : null;
+        const box = a && a.closest("[data-ad]");
+        if (box) adLog(box.getAttribute("data-ad"), "click");
+    }, true);
 
     // «مفضلتك» في الرئيسية لمن حفظ تصاميم
     function homeFavRail() {
