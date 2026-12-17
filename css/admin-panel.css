@@ -1477,3 +1477,8 @@ html.theme-dark .wa .link-mini { color: #F1B7C0; }
 .adsl-m { display: grid; gap: 1px; align-content: start; }
 .adsl-m small { font-size: 12px; color: var(--a-muted, #7a6f62); }
 .adsl-m b { font-size: 17px; }
+
+/* لوحة استعادة السلات */
+.mk-top{margin:10px 0}.mk-top h4{margin:0 0 6px;font-size:14px}
+.mk-toprow{position:relative;display:flex;justify-content:space-between;gap:8px;padding:6px 8px;margin-bottom:4px;border-radius:8px;background:var(--surface,#fff);overflow:hidden;font-size:13px}
+.mk-toprow>*{position:relative;z-index:1}.mk-toprow i{position:absolute;inset:0 auto 0 0;opacity:.14;background:#570418;z-index:0}
