@@ -3338,3 +3338,5 @@ html.lb-open { overflow: hidden; }
     .ad-slide > .ad-media, .ad-slide > .ad-text, .ad:not(.ad-multi) .ad-media, .ad:not(.ad-multi) .ad-text { width: min(100%, 900px); margin-inline: auto; }
     .ad-media img, .ad-media video { max-height: none; }
 }
+/* الشطب على اللون غير المتاح: داخل دائرة اللون نفسها (كان يتأثر بمنطقة اللمس الموسّعة) */
+.sw[data-out]::after { inset: 50% auto auto 50%; width: 22px; height: 2px; margin: -1px 0 0 -11px; transform: rotate(-45deg); pointer-events: none; }
