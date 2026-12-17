@@ -8800,6 +8800,77 @@
     }
 
     // ---------- الواجهة ----------
+    // ===== أداء إعلانات الصفحة الرئيسية (ظهور/نقر/طلبات بعد النقر) من بيانات المتجر الفعلية =====
+    const adSlKey = (r) => `${r.from}|${r.to}|${r.pFrom}|${r.pTo}`;
+    async function adSlLoad(range) {
+        const D = adState();
+        const k = adSlKey(range);
+        if (D.sl && D.sl.k === k) return;
+        D.sl = { k, loading: true };
+        try {
+            const [a, b] = await Promise.all([sb.rpc("ad_slide_report", { p_from: range.from, p_to: range.to }), sb.rpc("ad_slide_report", { p_from: range.pFrom, p_to: range.pTo })]);
+            if (a.error) throw a.error;
+            if (b.error) throw b.error;
+            D.sl = { k, data: { cur: a.data || {}, prev: b.data || {} } };
+        } catch (e) {
+            D.sl = { k, err: (e && e.message) || "تعذر التحميل" };
+        }
+        if (A.view === "orders" && A.book === "ads" && adSlKey(adRange()) === k) renderAds();
+    }
+    function adSlideSection(range) {
+        const D = adState();
+        const k = adSlKey(range);
+        if (!D.sl || D.sl.k !== k) { adSlLoad(range); }
+        const head = `<h2>🖼️ أداء إعلانات الصفحة الرئيسية</h2>`;
+        if (!D.sl || D.sl.k !== k || D.sl.loading) return `<section class="adm-card">${head}<p class="adm-muted">جاري التحميل...</p></section>`;
+        if (D.sl.err) return `<section class="adm-card">${head}<p class="adm-muted">${esc(D.sl.err)}</p><button class="ab-mini" type="button" data-a="ad-sl-reload">إعادة المحاولة</button></section>`;
+        const { cur, prev } = D.sl.data;
+        const meta = new Map();
+        ATHR.adSlides(cfg()).filter((x) => ATHR.adReady(x)).forEach((x, i) => { const key = ATHR.adKey(x); if (key && !meta.has(key)) meta.set(key, { label: x.image_alt || x.title || key, link: x.link || "", i }); });
+        const byKey = (d) => new Map(((d && d.ads) || []).map((x) => [x.key, x]));
+        const cm = byKey(cur), pm = byKey(prev);
+        const keys = [...new Set([...meta.keys(), ...cm.keys()])];
+        const num = (x, f) => (x ? Number(x[f]) || 0 : 0);
+        const rows = keys.map((key) => {
+            const c = cm.get(key), p = pm.get(key);
+            const imps = num(c, "imps"), clicks = num(c, "clicks"), pi = num(p, "imps"), pc = num(p, "clicks");
+            return { key, m: meta.get(key), imps, clicks, clickers: num(c, "clickers"), orders: num(c, "orders"), sales: num(c, "sales"), pImps: pi, pClicks: pc, pOrders: num(p, "orders"), pSales: num(p, "sales"), ctr: imps > 0 ? clicks / imps : null, pCtr: pi > 0 ? pc / pi : null };
+        }).sort((a, b) => (a.m ? a.m.i : 99) - (b.m ? b.m.i : 99));
+        const MIN = 100;
+        const ok = rows.filter((r) => r.imps >= MIN && r.ctr !== null);
+        const bestCtr = ok.length > 1 ? ok.reduce((a, b) => (b.ctr > a.ctr ? b : a)) : null;
+        const withSales = rows.filter((r) => r.sales > 0);
+        const bestSales = withSales.length ? withSales.reduce((a, b) => (b.sales > a.sales ? b : a)) : null;
+        const pct = (v) => (v === null ? NA : `${(Math.round(v * 1000) / 10).toLocaleString("en-US")}%`);
+        const dl = (c, p) => (p > 0 ? `<small class="dash-d ${c >= p ? "up" : "down"}">${c >= p ? "▲" : "▼"} ${Math.abs(Math.round(((c - p) / p) * 100))}%</small>` : "");
+        const dctr = (r) => (r.ctr !== null && r.pCtr !== null ? `<small class="dash-d ${r.ctr >= r.pCtr ? "up" : "down"}">${r.ctr >= r.pCtr ? "▲" : "▼"} ${Math.abs(Math.round((r.ctr - r.pCtr) * 1000) / 10)} نقطة</small>` : "");
+        const since = cur && cur.since ? cur.since : null;
+        const tot = rows.reduce((a, r) => ({ i: a.i + r.imps, c: a.c + r.clicks, o: a.o + r.orders, s: a.s + r.sales }), { i: 0, c: 0, o: 0, s: 0 });
+        const m = (label, val, extra = "") => `<div class="adsl-m"><small>${label}</small><b>${val}</b>${extra}</div>`;
+        const body = rows.map((r) => `<article class="adsl-card">
+            <header><b>${esc(r.m ? r.m.label : "إعلان سابق")}</b><small class="adm-muted" dir="ltr">${esc(r.key)}</small>${r.m ? "" : `<small class="adm-muted">غير ظاهر حالياً في الصفحة</small>`}
+                <span>${bestCtr && bestCtr.key === r.key ? `<em class="dash-d up">🏆 الأعلى نقراً</em>` : ""}${bestSales && bestSales.key === r.key ? `<em class="dash-d up">💰 الأعلى مبيعاً</em>` : ""}${r.imps > 0 && r.imps < MIN ? `<em class="adm-muted">عيّنة صغيرة (أقل من ${MIN} ظهور)</em>` : ""}</span></header>
+            <div class="adsl-g">
+                ${m("الظهور", r.imps.toLocaleString("en-US"), dl(r.imps, r.pImps))}
+                ${m("النقرات", r.clicks.toLocaleString("en-US"), dl(r.clicks, r.pClicks))}
+                ${m("نسبة النقر", pct(r.ctr), dctr(r))}
+                ${m("طلبات بعد النقر", r.orders, dl(r.orders, r.pOrders))}
+                ${m("مبيعاتها", r.sales ? money(r.sales) : r.clicks ? money(0) : NA, dl(r.sales, r.pSales))}
+            </div></article>`).join("");
+        const attributed = tot.o;
+        return `<section class="adm-card">${head}
+            <div class="dash-grid">
+                <div class="dash-k"><small>مرات الظهور</small><b>${tot.i.toLocaleString("en-US")}</b>${dl(tot.i, rows.reduce((s, r) => s + r.pImps, 0))}</div>
+                <div class="dash-k"><small>النقرات</small><b>${tot.c.toLocaleString("en-US")}</b>${dl(tot.c, rows.reduce((s, r) => s + r.pClicks, 0))}</div>
+                <div class="dash-k"><small>نسبة النقر</small><b>${pct(tot.i > 0 ? tot.c / tot.i : null)}</b></div>
+                <div class="dash-k"><small>طلبات بعد النقر 🟢</small><b>${attributed}</b><small class="dash-d">من ${Number(cur.all_orders) || 0} طلب في الفترة</small></div>
+                <div class="dash-k"><small>مبيعاتها 🟢</small><b>${money(tot.s)}</b><small class="dash-d">من ${money(Number(cur.all_sales) || 0)} إجمالي الفترة</small></div>
+            </div>
+            ${since ? (since > range.from ? `<p class="adm-note">⏳ بدأ القياس بتاريخ <b>${esc(dayLabel(since))}</b>، فالأرقام قبل ذلك التاريخ غير متوفرة (وليست صفراً).</p>` : "") : `<p class="adm-note">⏳ لم تُسجَّل أي بيانات بعد. يبدأ القياس عند نشر هذا التحديث، وتظهر الأرقام مع أول زيارات الزبائن.</p>`}
+            ${rows.length ? `<div class="adsl-list">${body}</div>` : `<p class="adm-muted">لا توجد إعلانات مفعّلة.</p>`}
+            <p class="adm-note"><b>كيف تُحسب الأرقام:</b> الظهور = إعلان ظاهر 60% على الأقل لمدة ثانية، يُحسب مرة لكل زائر في اليوم. النقرات = كل ضغطة فعلية على الإعلان (بدون تكرار الضغط خلال 5 ثوانٍ). الطلب يُنسب لآخر إعلان نقر عليه زائر خلال 7 أيام قبل طلبه من نفس الجهاز، ويُحسب مرة واحدة فقط، من طلبات المتجر على الموقع (غير المخفية). طلبات واتساب أو من جهاز آخر لا يمكن تتبعها. «بعد النقر» لا تعني أن الإعلان وحده سبب الشراء. النسب تُعرض «غير متوفر» عند غياب الظهور. المقارنة بالفترة السابقة المماثلة. القياس لا يشمل جهازك أنت (المالك) ولا المعاينة.</p>
+        </section>`;
+    }
     function renderAds() {
         const body = $("#ordersBody");
         if (!body || A.book !== "ads") return;
@@ -8868,6 +8939,7 @@
             <p class="adm-muted dash-range">الفترة: <b>${rangeText}</b> · تُقارن بـ ${dayLabel(range.pFrom)} ← ${dayLabel(range.pTo)} · ${camps.length} حملة</p>
             <p class="adm-note"><b>مصدر الأرقام:</b> الإنفاق والنقرات والميزانية ✍️ مُدخلة يدوياً (لا يوجد ربط مباشر مع إنستغرام أو جوجل أو تيك توك). الطلبات والمبيعات 🟢 من طلبات المتجر الفعلية المنسوبة عبر روابط UTM. ROAS ليس ربحاً صافياً. الطلبات المخفية (الملغاة) مستبعدة، ولا توجد حالة «مسترجع» في النظام.</p>
 
+            ${adSlideSection(range)}
             <section class="adm-card"><h2>📊 لوحة التسويق</h2><div class="dash-grid">
                 ${kpi("الإنفاق الإعلاني ✍️", money(cur.spend), dlt(cur.spend, prev.spend), "main")}
                 ${kpi("طلبات الحملات 🟢", cur.n, dlt(cur.n, prev.n))}
@@ -9125,6 +9197,7 @@
         const D = adState();
         switch (d.a) {
             case "ad-reload": D.err = ""; D.camps = null; renderAds(); return true;
+            case "ad-sl-reload": D.sl = null; renderAds(); return true;
             case "ad-new": openAdForm(null); return true;
             case "ad-edit": { const c = (D.camps || []).find((x) => x.id === d.adId); if (c) openAdForm(c); return true; }
             case "ad-save": await adSave(); return true;

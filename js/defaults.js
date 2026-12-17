@@ -326,6 +326,17 @@ ATHR.adSlides = function (config) {
     ATHR.AD_FIELDS.forEach((k) => { first[k] = ad[k]; });
     return [first, ...(Array.isArray(ad.more) ? ad.more.filter((x) => x && typeof x === "object" && !Array.isArray(x)) : [])];
 };
+// مفتاح ثابت لكل إعلان (اسم ملف الصورة/الفيديو، أو بصمة العنوان للنصي) لقياس أدائه
+ATHR.adKey = (s) => {
+    if (!s) return "";
+    const media = String((s.type === "video" ? s.video_url : s.image_url) || "").split(/[?#]/)[0].split("/").pop().replace(/\.[a-z0-9]{2,5}$/i, "");
+    const k = media.toLowerCase().replace(/[^a-z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70);
+    if (k) return k;
+    const t = String(s.title || s.text || "");
+    return t ? `txt-${ATHR.hashStr(t)}` : "";
+};
+// رابط يخص المتجر نفسه يُفتح في نفس النافذة (لا نافذة جديدة)
+ATHR.adLocalLink = (link) => String(link || "").replace(/^https?:\/\/(www\.)?roa-om\.com\//i, "");
 ATHR.adReady = (s) => Boolean(s && ((s.type === "image" && s.image_url) || (s.type === "video" && s.video_url) || (s.type === "text" && String(s.title || s.text || "").trim())));
 
 // شعارات المتجر: الرأس (عريض أو مربع)، أسفل الصفحة (متراكب)، والفاتح للخلفيات الملوّنة

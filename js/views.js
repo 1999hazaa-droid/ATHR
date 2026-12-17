@@ -703,11 +703,14 @@
         const first = i === 0;
         const txt = (k) => (first ? ct(v, `ad.${k}`) : ATHR.L(ad, k));
         const raw = ATHR.isSafeLink(ad.link) && ad.link ? ad.link : "";
-        const link = raw && !/^https?:/i.test(raw) && !raw.startsWith("#") ? ATHR.base() + raw.replace(/^\//, "") : raw;
+        const local = ATHR.adLocalLink(raw);
+        const link = local && !/^https?:/i.test(local) && !local.startsWith("#") ? ATHR.base() + local.replace(/^\//, "") : local;
         const ext = /^https?:/i.test(link);
+        const key = ATHR.adKey(ad);
+        const dk = key ? ` data-ad="${esc(key)}"` : "";
         const open = (inner, cls) => link
-            ? `<a class="${cls}" href="${esc(link)}"${ext ? ' target="_blank" rel="noopener"' : ""}>${inner}</a>`
-            : `<div class="${cls}">${inner}</div>`;
+            ? `<a class="${cls}"${dk} href="${esc(link)}"${ext ? ' target="_blank" rel="noopener"' : ""}>${inner}</a>`
+            : `<div class="${cls}"${dk}>${inner}</div>`;
         if (ad.type === "image" && ad.image_url) {
             // صورة خفيفة ثابتة تظهر فوراً خلف الصورة المتحركة، فلا يظهر مربع فارغ أو علامة خطأ
             const poster = V.adPoster(ad.image_url);
@@ -729,7 +732,7 @@
         if (ad.type === "text" && (title || text)) {
             const bg = /^#[0-9a-f]{6}$/i.test(ad.bg) ? ad.bg : v.cfg.theme.primary;
             const btnHref = link || "#catalog";
-            return `<div class="ad-text" style="background:${esc(bg)}">
+            return `<div class="ad-text"${dk} style="background:${esc(bg)}">
                 ${title ? `<h2>${esc(fill(v, title))}</h2>` : ""}
                 ${text ? `<p>${esc(fill(v, text))}</p>` : ""}
                 ${button ? `<a class="btn" href="${esc(btnHref)}"${ext ? ' target="_blank" rel="noopener"' : ""}>${esc(fill(v, button))}</a>` : ""}
@@ -1377,7 +1380,7 @@
         return `<section class="catalog section" id="catalog">
             <div class="wrap">
                 <div class="section-head">
-                    <h1>${has ? esc(t("نتائج «{q}»", { q })) : esc(nf ? t("المنتجات") : t("ابحث في المنتجات"))}${browsing ? ` <small class="muted" id="resCount">(${list.length})</small>` : ""}</h1>
+                    <h1>${has ? esc(t("نتائج «{q}»", { q })) : esc(f.sale ? t("العروض") : nf ? t("المنتجات") : t("ابحث في المنتجات"))}${browsing ? ` <small class="muted" id="resCount">(${list.length})</small>` : ""}</h1>
                 </div>
                 <div class="ftools">
                     <button class="btn btn-ghost fbtn" type="button" data-fopen aria-haspopup="dialog">${ICON.filter || ""}<span>${esc(t("تصفية"))}</span>${nf ? `<b class="fbadge">${nf}</b>` : ""}</button>
