@@ -6,29 +6,65 @@
   "ad": {
    "bg": "#570418",
    "auto": true,
-   "link": "",
+   "link": "https://roa-om.com/c/stanley/",
    "more": [
     {
      "bg": "#570418",
-     "link": "https://roa-om.com/p/%D9%83%D9%88%D8%A8-%D8%B1%D9%8A%D8%AF%D8%A8%D9%88%D9%84-%D8%A7%D9%84%D9%85%D8%B6%D9%8A%D8%A6-%D9%88%D8%B1%D8%AF%D9%8A/",
+     "link": "https://roa-om.com/c/gift-bundles/",
      "text": "",
      "type": "image",
      "title": "",
      "button": "",
-     "image_alt": "",
-     "image_url": "https://roa-om.com/images/banners/redbull-p.jpg",
+     "image_alt": "باقات الهدايا الجاهزة من روا",
+     "image_url": "https://roa-om.com/images/ads/roa-s2-gifts.jpg",
      "video_alt": "",
      "video_url": ""
     },
     {
      "bg": "#570418",
-     "link": "https://roa-om.com/p/%D9%83%D9%88%D8%A8-%D8%AD%D8%B1%D8%A7%D8%B1%D9%8A-750-%D9%85%D9%84-%D9%88%D8%B1%D8%AF%D9%8A/",
+     "link": "https://roa-om.com/c/wallets/",
      "text": "",
      "type": "image",
      "title": "",
      "button": "",
-     "image_alt": "",
-     "image_url": "https://roa-om.com/images/banners/thermal-p.jpg",
+     "image_alt": "محافظ بتصاميم متنوعة من روا",
+     "image_url": "https://roa-om.com/images/ads/roa-s3-wallets.jpg",
+     "video_alt": "",
+     "video_url": ""
+    },
+    {
+     "bg": "#570418",
+     "link": "https://roa-om.com/c/clubs/",
+     "text": "",
+     "type": "image",
+     "title": "",
+     "button": "",
+     "image_alt": "أكواب الأندية من روا",
+     "image_url": "https://roa-om.com/images/ads/roa-s4-clubs.jpg",
+     "video_alt": "",
+     "video_url": ""
+    },
+    {
+     "bg": "#570418",
+     "link": "https://roa-om.com/search/?sale=1&avail=1",
+     "text": "",
+     "type": "image",
+     "title": "",
+     "button": "",
+     "image_alt": "عروض روا",
+     "image_url": "https://roa-om.com/images/ads/roa-s5-offers.jpg",
+     "video_alt": "",
+     "video_url": ""
+    },
+    {
+     "bg": "#570418",
+     "link": "https://roa-om.com/c/redbull/",
+     "text": "",
+     "type": "image",
+     "title": "",
+     "button": "",
+     "image_alt": "كوب ريد بول المضيء من روا",
+     "image_url": "https://roa-om.com/images/ads/roa-s6-redbull.jpg",
      "video_alt": "",
      "video_url": ""
     }
@@ -38,8 +74,8 @@
    "type": "image",
    "title": "",
    "button": "",
-   "image_alt": "",
-   "image_url": "https://roa-om.com/images/banners/gift-p.jpg",
+   "image_alt": "أكواب حرارية 750 مل من روا",
+   "image_url": "https://roa-om.com/images/ads/roa-s1-thermal.jpg",
    "video_alt": "",
    "video_url": ""
   },
