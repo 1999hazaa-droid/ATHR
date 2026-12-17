@@ -6373,7 +6373,7 @@
     const CAMP_KINDS = [["offer", "عرض"], ["occasion", "مناسبة"], ["winback", "استرجاع عملاء"], ["repeat", "للمتكررين"], ["cart", "سلات"], ["other", "أخرى"]];
 
     function mk() {
-        if (!A.mk) A.mk = { carts: null, cartFilter: "abandoned", tpls: null, camps: null, sends: null, days: 30, err: "" };
+        if (!A.mk) A.mk = { carts: null, cartDays: 30, cartFilter: "abandoned", tpls: null, camps: null, sends: null, days: 30, err: "" };
         return A.mk;
     }
     const dayText = (iso) => (iso ? new Date(iso).toLocaleDateString("ar-OM", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Muscat" }) : "");
@@ -6431,6 +6431,7 @@
         if (!A.customersLoaded) jobs.push(loadCustomers());
         if (!A.ordersLoaded && ["camp", "mkt"].includes(book)) jobs.push(loadOrders());
         if (book === "carts" && !mk().carts) jobs.push(mkLoadCarts());
+        if (book === "carts" && !A.ordersLoaded) jobs.push(loadOrders());
         if (book === "camp" && !mk().camps) jobs.push(mkLoadCampaigns());
         if (book === "mkt") { if (!mk().carts) jobs.push(mkLoadCarts()); }
         if (book === "tpl" && !mk().tpls) jobs.push(mkLoadTemplates());
@@ -6439,7 +6440,7 @@
     function mkRender(book) {
         const body = $("#ordersBody");
         if (!body) return;
-        const need = (book === "carts" && !mk().carts) || (book === "camp" && !mk().camps) || (book === "tpl" && !mk().tpls) || (book === "mkt" && !mk().carts) || !A.customersLoaded || (["camp", "mkt"].includes(book) && !A.ordersLoaded);
+        const need = (book === "carts" && (!mk().carts || !A.ordersLoaded)) || (book === "camp" && !mk().camps) || (book === "tpl" && !mk().tpls) || (book === "mkt" && !mk().carts) || !A.customersLoaded || (["camp", "mkt"].includes(book) && !A.ordersLoaded);
         if (need) {
             body.innerHTML = `<div class="adm-empty">جاري التحميل...</div>`;
             mkEnsure(book).then(() => { if (A.view === "orders" && A.book === book) mkRender(book); })
@@ -6471,6 +6472,57 @@
     }
     const cartItemsText = (c) => (c.items || []).map((i) => `• ${i.name}${Number(i.qty) > 1 ? ` ×${i.qty}` : ""}`).join("\n");
 
+    // ---------- لوحة استعادة السلات: أرقام فعلية فقط ----------
+    // «استعادة» = اشترى خلال 7 أيام بعد تذكير جهّزته أنت. من اشترى دون تذكير لا يُحسب استعادة.
+    // المبيعات المؤكدة = طلبات حالتها «تم التسليم» فقط، والباقي يظهر منفصلاً كـ«بانتظار الاكتمال».
+    const REC_WINDOW_MS = 7 * 864e5;
+    function cartOrder(c) { return c.recovered_order ? (A.orders || []).find((o) => o.order_no === c.recovered_order) : null; }
+    function cartAfterReminder(c) {
+        if (c.status !== "recovered" || !c.reminded_at) return null;
+        const o = cartOrder(c);
+        if (!o) return null;
+        const dt = new Date(o.ordered_at || o.created_at).getTime() - new Date(c.reminded_at).getTime();
+        return dt >= 0 && dt <= REC_WINDOW_MS ? o : null;
+    }
+    function cartStats(days) {
+        const all = mk().carts || [];
+        const since = days ? Date.now() - days * 864e5 : 0;
+        const inP = all.filter((c) => new Date(c.updated_at).getTime() >= since);
+        const ab = inP.filter((c) => cartKind(c) === "aband");
+        const reminded = inP.filter((c) => c.reminded_count > 0 && c.status !== "dismissed");
+        const rec = inP.filter((c) => c.status === "recovered");
+        const viaReminder = rec.map((c) => ({ c, o: cartAfterReminder(c) })).filter((x) => x.o);
+        const confirmed = viaReminder.filter((x) => x.o.status === "delivered");
+        const pending = viaReminder.filter((x) => x.o.status !== "delivered");
+        const sum = (a, f) => a.reduce((t, x) => t + Number(f(x) || 0), 0);
+        const top = new Map();
+        ab.forEach((c) => (c.items || []).forEach((i) => { const e = top.get(i.name) || { name: i.name, carts: 0, qty: 0 }; e.carts += 1; e.qty += Number(i.qty) || 1; top.set(i.name, e); }));
+        return {
+            ab, abValue: sum(ab, (c) => c.total), reminded: reminded.length, rec: rec.length, viaReminder: viaReminder.length,
+            noReminder: rec.length - viaReminder.length, confirmedSales: sum(confirmed, (x) => x.o.total), confirmedN: confirmed.length,
+            pendingSales: sum(pending, (x) => x.o.total), pendingN: pending.length,
+            rate: reminded.length ? Math.round((viaReminder.length / reminded.length) * 100) : null,
+            top: [...top.values()].sort((a, b) => b.carts - a.carts || b.qty - a.qty).slice(0, 5)
+        };
+    }
+    function cartDashboard() {
+        const days = mk().cartDays;
+        const st = cartStats(days);
+        const maxTop = st.top.length ? st.top[0].carts : 1;
+        return `<div class="seg mk-seg" role="group" aria-label="الفترة">${[[7, "7 أيام"], [30, "30 يوماً"], [0, "الكل"]].map(([v, l]) => `<button type="button" data-a="mk-cart-days" data-mk-v="${v}" aria-pressed="${days === v}">${l}</button>`).join("")}</div>
+            <div class="ob-stats">
+                <div><small>سلات متروكة</small><b>${st.ab.length}</b></div>
+                <div><small>قيمتها</small><b>${money(st.abValue)}</b></div>
+                <div><small>استُعيدت بعد تذكير</small><b>${st.viaReminder}</b></div>
+                <div><small>نسبة الاستعادة</small><b>${st.rate === null ? "غير متوفر" : st.rate + "%"}</b>${st.rate === null ? "" : `<small>${st.viaReminder} من ${st.reminded} ذُكّروا</small>`}</div>
+                <div><small>مبيعات الاستعادة (مكتملة)</small><b>${money(st.confirmedSales)}</b><small>${st.confirmedN} طلب تم تسليمه</small></div>
+                <div><small>بانتظار الاكتمال</small><b>${money(st.pendingSales)}</b><small>${st.pendingN} طلب لم يُسلَّم بعد، لا يُحتسب مبيعاً</small></div>
+            </div>
+            ${st.noReminder ? `<p class="adm-muted">${st.noReminder} سلة اشترى أصحابها ولم تُحسب استعادة (اشتروا دون تذكير منك، أو بعد أكثر من 7 أيام من التذكير).</p>` : ""}
+            <section class="mk-top"><h4>أكثر المنتجات في السلات المتروكة</h4>${st.top.length ? st.top.map((x) => `<div class="mk-toprow"><span>${esc(x.name)}</span><b>${x.carts} سلة</b><i style="width:${Math.round((x.carts / maxTop) * 100)}%"></i></div>`).join("") : `<p class="adm-muted">غير متوفر: لا توجد سلات متروكة في هذه الفترة.</p>`}</section>`;
+    }
+    const remindedRecently = (c) => c.reminded_at && Date.now() - new Date(c.reminded_at).getTime() < 864e5;
+
     function renderCarts() {
         const body = $("#ordersBody");
         const m = mk();
@@ -6480,18 +6532,14 @@
         const flt = m.cartFilter;
         const list = all.filter((c) => (flt === "all" ? true : flt === "contact" ? cartKind(c) === "aband" && cartContactable(c) : flt === "rec" ? c.status === "recovered" : cartKind(c) === "aband"));
         const sum = (a) => a.reduce((s, c) => s + Number(c.total || 0), 0);
-        const label = { aband: ["متروكة", "aband"], live: ["نشطة الآن", "live"], rec: ["اكتمل الشراء ✅", "rec"], off: ["مُتجاهلة", "off"] };
+        const label = { aband: ["متروكة", "aband"], live: ["نشطة الآن", "live"], rec: ["اشترى ✅", "rec"], off: ["مُتجاهلة", "off"] };
         body.innerHTML = `
             <p class="adm-note">تُسجَّل السلة عندما يضيف الزائر منتجاً، ولا يُحفظ رقمه إلا إذا كتبه في صفحة الطلب مع تفعيل «أرسلوا لي العروض». لا تُرسل أي رسالة تلقائياً: أنت تراجع وتضغط «تذكير» ثم تُرسل من واتساب. السلة المكتملة تُستبعد تلقائياً. القيمة قبل الخصومات والتوصيل.</p>
-            <div class="ob-stats">
-                <div><small>سلات متروكة</small><b>${ab.length}</b></div>
-                <div><small>قيمتها</small><b>${money(sum(ab))}</b></div>
-                <div><small>يمكن التواصل معهم</small><b>${ab.filter(cartContactable).length}</b></div>
-                <div><small>استُعيدت</small><b>${rec.length}</b></div>
-            </div>
+            ${cartDashboard()}
             <div class="seg mk-seg" role="group" aria-label="تصفية السلات">${[["abandoned", "متروكة"], ["contact", "يمكن التواصل"], ["rec", "مستعادة"], ["all", "الكل"]].map(([v, l]) => `<button type="button" data-a="mk-cart-filter" data-mk-v="${v}" aria-pressed="${flt === v}">${l}</button>`).join("")}</div>
             ${list.length ? list.map((c) => {
-                const [kl, kc] = label[cartKind(c)];
+                const [kl0, kc] = label[cartKind(c)];
+                const kl = kc === "rec" ? (cartAfterReminder(c) ? "اشترى بعد تذكيرك ✅" : "اشترى دون تذكير") : kl0;
                 const cu = cartCustomer(c);
                 const can = cartContactable(c);
                 return `<article class="oc mk-cart ${kc}">
@@ -6499,6 +6547,7 @@
                     <ul class="mk-items">${(c.items || []).map((i) => `<li>${esc(i.name)}${Number(i.qty) > 1 ? ` ×${i.qty}` : ""}</li>`).join("")}</ul>
                     <p class="adm-muted">القيمة <b>${money(c.total)}</b> · آخر نشاط ${esc(sinceText(c.updated_at))}${c.reminded_count ? ` · ذُكّر ${c.reminded_count}× (آخرها ${esc(sinceText(c.reminded_at))})` : ""}${c.recovered_order ? ` · الطلب <span dir="ltr">${esc(c.recovered_order)}</span>` : ""}</p>
                     ${c.status === "open" && !can ? `<p class="adm-muted">${c.phone ? (cu && (!cu.marketing || cu.unsubscribed_at) ? "العميل لا يستقبل الرسائل التسويقية." : "لا توجد موافقة على الرسائل.") : "لا يمكن التواصل: لم يكتب رقمه."}</p>` : ""}
+                    ${c.status === "open" ? `<p class="adm-muted">الموافقة التسويقية: ${can ? "<b>موافق ✓</b> (كتب رقمه ووافق في صفحة الطلب) · الوسيلة: واتساب" : "<b>لا توجد</b> · لا يمكن التواصل"}</p>` : ""}
                     <div class="oc-actions">
                         ${can ? `<button type="button" class="ab-mini wa" data-a="mk-cart-remind" data-mk-id="${esc(c.id)}">✉️ جهّز تذكير</button>` : ""}
                         ${c.status === "open" ? `<button type="button" class="ab-mini" data-a="mk-cart-dismiss" data-mk-id="${esc(c.id)}">تجاهل</button>` : ""}
@@ -6528,6 +6577,7 @@
         const text = `${tplText("cart_reminder", vars)}\n\n${optOutLines(cu)}`;
         openOrderSheet(`${offerSheetHead("✉️ تذكير بالسلة")}
             <div class="af-stack">
+                ${remindedRecently(c) ? `<p class="adm-note">⚠️ ذُكّر هذا العميل خلال آخر 24 ساعة (${esc(sinceText(c.reminded_at))}). تجنّب التكرار.</p>` : ""}
                 <p class="adm-sentence">لـ <b dir="ltr">+${esc(c.phone)}</b> · سلة بقيمة <b>${money(c.total)}</b>. عدّل النص إذا تحب، ثم افتح واتساب وأرسلها بنفسك. القالب من تبويب «القوالب».</p>
                 <textarea class="ai" id="mkCartText" rows="10">${esc(text)}</textarea>
                 <button class="ab ab-primary ab-block" type="button" data-a="mk-cart-send" data-mk-id="${esc(c.id)}">${ATHR.views.waIcon()}افتح واتساب للعميل</button>
@@ -6724,6 +6774,7 @@
     async function mktClick(d) {
         const m = mk();
         switch (d.a) {
+            case "mk-cart-days": m.cartDays = Number(d.mkV); renderCarts(); return true;
             case "mk-cart-filter": m.cartFilter = d.mkV; renderCarts(); return true;
             case "mk-cart-remind": openCartRemind(d.mkId); return true;
             case "mk-cart-send": await cartSend(d.mkId); return true;
