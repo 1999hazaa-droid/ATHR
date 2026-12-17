@@ -3340,3 +3340,26 @@ html.lb-open { overflow: hidden; }
 }
 /* الشطب على اللون غير المتاح: داخل دائرة اللون نفسها (كان يتأثر بمنطقة اللمس الموسّعة) */
 .sw[data-out]::after { inset: 50% auto auto 50%; width: 22px; height: 2px; margin: -1px 0 0 -11px; transform: rotate(-45deg); pointer-events: none; }
+
+/* ===== تحسينات الجوال: مساحة اللمس والخطوط الصغيرة وشريط التوصيل (تنسيق فقط، بلا تغيير في الشكل أو الوظائف) ===== */
+@media (max-width: 759px) {
+    /* مساحة لمس 44px حول الأزرار الصغيرة دون تغيير حجمها الظاهر */
+    .fav-btn::after, .csug-add::after, .stage-nav::after { content: ""; position: absolute; inset: -7px; }
+    .stage-nav::after { inset: -5px; }
+    .pdp-title .fav-btn::after { display: none; } /* حجمه 44px أصلاً */
+    .cl-del { position: relative; }
+    .cl-del::after { content: ""; position: absolute; inset: -7px; }
+    .chip, .stepper button, .link-btn { position: relative; }
+    .chip::after { content: ""; position: absolute; inset: -5px 0; }
+    .link-btn::after { content: ""; position: absolute; inset: -10px -6px; }
+    .stepper button::after { content: ""; position: absolute; inset: -4px; }
+    /* روابط نصية صغيرة: تكبير منطقة الضغط عمودياً بدون تغيير ارتفاع السطر */
+    .crumbs a, .footer-bottom a, .card-name, .cat-links a, .csug-name { position: relative; }
+    .crumbs a::after, .footer-bottom a::after, .card-name::after, .csug-name::after { content: ""; position: absolute; inset: -12px -4px; }
+    .cat-links a { padding-block: 11px; }
+    /* خطوط أقل من 12px ترتفع إلى 12–12.5px */
+    .tile-name { font-size: 12.5px; }
+    .chip small, .csug-name, .gp-text small, .footer-bottom, .footer-bottom a, .field small, .pchip { font-size: 12px; }
+    .cl-top .name, .opt small, .option small, .hint small { font-size: max(12px, 1em); }
+}
+.bar-ship .omr { vertical-align: -1px; }
