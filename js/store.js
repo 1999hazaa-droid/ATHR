@@ -4527,7 +4527,8 @@
                         im.src = SRC; im.alt = "ر.ع"; im.className = light ? "omr omr-w" : "omr"; im.width = 19; im.height = 10; im.decoding = "async";
                         frag.appendChild(im);
                     }
-                    if (p) frag.appendChild(document.createTextNode(p));
+                    // المسافة قبل الرمز غير قابلة للكسر: لا ينفصل الرمز عن الرقم في سطرين
+                    if (p) frag.appendChild(document.createTextNode(i < parts.length - 1 ? p.replace(/[ \t]$/, "\u00A0") : p));
                 });
                 n.parentNode.replaceChild(frag, n);
             });
