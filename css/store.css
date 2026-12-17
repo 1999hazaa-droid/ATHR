@@ -3363,3 +3363,9 @@ html.lb-open { overflow: hidden; }
     .cl-top .name, .opt small, .option small, .hint small { font-size: max(12px, 1em); }
 }
 .bar-ship .omr { vertical-align: -1px; }
+
+/* زر السلة العائم: انجذاب ناعم للحافة بعد السحب */
+.cart-float.snapping { transition: left .22s ease, top .22s ease; }
+@media (prefers-reduced-motion: reduce) { .cart-float.snapping { transition: none; } }
+.cart-float.moved { transform-origin: top left; }
+.cart-float.moved.at-r { transform-origin: top right; }

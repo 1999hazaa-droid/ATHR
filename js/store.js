@@ -1737,30 +1737,53 @@
     const CF_GAP = 8;
     let cfJustDragged = false;
 
+    // المنطقة الآمنة: بعيداً عن الحواف، تحت الرأس، وفوق شريط الشراء (ابدأ / أضف للسلة) إن ظهر
     function cfRoom(el) {
         const vw = document.documentElement.clientWidth || window.innerWidth;
         const vh = window.innerHeight;
-        const w = el.offsetWidth, h = el.offsetHeight;
-        return { maxX: Math.max(CF_GAP, vw - w - CF_GAP), maxY: Math.max(CF_GAP, vh - h - CF_GAP) };
+        const br = el.getBoundingClientRect();
+        const w = br.width || el.offsetWidth, h = br.height || el.offsetHeight;
+        let top = CF_GAP;
+        const head = document.querySelector("header.top, .top");
+        if (head) { const hb = head.getBoundingClientRect().bottom; if (hb > 0 && hb < vh / 3) top = Math.max(top, hb + CF_GAP); }
+        let bottom = vh - CF_GAP;
+        const bar = $("#buyBar");
+        if (bar && !bar.hidden && bar.offsetHeight) bottom = Math.min(bottom, vh - bar.offsetHeight - CF_GAP);
+        return { minY: top, maxX: Math.max(CF_GAP, vw - w - CF_GAP), maxY: Math.max(top, bottom - h) };
     }
 
-    function cfPlace(el, x, y) {
+    function cfPlace(el, x, y, { snap = false } = {}) {
         const room = cfRoom(el);
-        const cx = Math.min(room.maxX, Math.max(CF_GAP, x));
-        const cy = Math.min(room.maxY, Math.max(CF_GAP, y));
+        let cx = Math.min(room.maxX, Math.max(CF_GAP, x));
+        let cy = Math.min(room.maxY, Math.max(room.minY, y));
+        // لا يبقى في المنتصف: ينجذب لأقرب حافة يمين/يسار
+        let side = null;
+        if (snap) { const w0 = el.getBoundingClientRect().width || el.offsetWidth; side = cx + w0 / 2 < (room.maxX + w0 + CF_GAP) / 2 ? "l" : "r"; cx = side === "l" ? CF_GAP : room.maxX; }
+        // لا يغطي زر واتساب العائم إن تقاطعا: يرتفع فوقه
+        const wa = $("#waFloat");
+        if (wa && !wa.hidden && !wa.classList.contains("off")) {
+            const r = wa.getBoundingClientRect(), eb = el.getBoundingClientRect(), w = eb.width, h = eb.height;
+            if (r.width && cx < r.right + 4 && cx + w > r.left - 4 && cy < r.bottom + 4 && cy + h > r.top - 4) cy = Math.max(room.minY, r.top - h - 8);
+        }
         el.classList.add("moved");
-        el.style.left = `${Math.round(cx)}px`;
+        if (side) el.classList.toggle("at-r", side === "r");
+        // عند الالتصاق بالحافة نثبّته بها (right/left) حتى لا يبتعد لو تغيّر عرض الزر
+        if (side === "r") { el.style.left = "auto"; el.style.right = `${CF_GAP}px`; }
+        else { el.style.right = "auto"; el.style.left = `${Math.round(cx)}px`; }
         el.style.top = `${Math.round(cy)}px`;
-        return { fx: room.maxX > CF_GAP ? (cx - CF_GAP) / (room.maxX - CF_GAP) : 0, fy: room.maxY > CF_GAP ? (cy - CF_GAP) / (room.maxY - CF_GAP) : 0 };
+        el.style.bottom = "auto";   // قاعدة .has-buybar تضبط bottom وتتغلب على .moved
+        const span = room.maxY - room.minY;
+        return { fx: side ? (side === "r" ? 1 : 0) : room.maxX > CF_GAP ? (cx - CF_GAP) / (room.maxX - CF_GAP) : 0, fy: span > 0 ? (cy - room.minY) / span : 0 };
     }
 
     function cfRestore(el) {
         const pos = storage.get(CF_POS_KEY);
-        if (!el || el.hidden || el.classList.contains("dragging")) return;
+        if (!el || el.hidden || el.classList.contains("dragging") || !el.offsetHeight) return;
         if (!pos || typeof pos.fx !== "number" || typeof pos.fy !== "number") return;
         const room = cfRoom(el);
         const f = (n) => Math.min(1, Math.max(0, n));
-        cfPlace(el, CF_GAP + f(pos.fx) * (room.maxX - CF_GAP), CF_GAP + f(pos.fy) * (room.maxY - CF_GAP));
+        // مواضع قديمة محفوظة في الوسط تنجذب للحافة أيضاً
+        cfPlace(el, CF_GAP + f(pos.fx) * (room.maxX - CF_GAP), room.minY + f(pos.fy) * (room.maxY - room.minY), { snap: true });
     }
 
     function cfDraggable(el) {
@@ -1789,7 +1812,9 @@
             if (drag.moved) {
                 el.classList.remove("dragging");
                 const r = el.getBoundingClientRect();
-                storage.set(CF_POS_KEY, cfPlace(el, r.left, r.top));
+                el.classList.add("snapping");
+                setTimeout(() => el.classList.remove("snapping"), 300);
+                storage.set(CF_POS_KEY, cfPlace(el, r.left, r.top, { snap: true }));
                 cfJustDragged = true;
                 setTimeout(() => { cfJustDragged = false; }, 350);
             }
@@ -1877,6 +1902,8 @@
         if (bar.innerHTML !== html) bar.innerHTML = html;
         bar.hidden = !html;
         document.body.classList.toggle("has-buybar", Boolean(html));
+        cfRestore($("#cartFloat"));
+        setTimeout(() => cfRestore($("#cartFloat")), 350);
     }
 
     // =====================================================
