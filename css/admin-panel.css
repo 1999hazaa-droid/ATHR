@@ -1482,3 +1482,70 @@ html.theme-dark .wa .link-mini { color: #F1B7C0; }
 .mk-top{margin:10px 0}.mk-top h4{margin:0 0 6px;font-size:14px}
 .mk-toprow{position:relative;display:flex;justify-content:space-between;gap:8px;padding:6px 8px;margin-bottom:4px;border-radius:8px;background:var(--surface,#fff);overflow:hidden;font-size:13px}
 .mk-toprow>*{position:relative;z-index:1}.mk-toprow i{position:absolute;inset:0 auto 0 0;opacity:.14;background:#570418;z-index:0}
+
+/* =====================================================
+   صفحة الطلبات مضغوطة على الجوال: خطوط وخانات ومسافات أصغر
+   حتى يظهر الطلب كامل بنزول أقل. نفس الألوان والخانات والأزرار.
+===================================================== */
+@media (max-width: 759px) {
+    /* الشريط العلوي والتبويبات */
+    .adm-shell:has(#ordersSearch) .adm-top { padding: calc(5px + env(safe-area-inset-top)) 10px 5px; }
+    .adm-shell:has(#ordersSearch) .adm-top .ab-sm { min-height: 30px; padding: 3px 10px; font-size: 12.5px; }
+    .adm-shell:has(#ordersSearch) .adm-top .adm-icon { width: 30px; height: 30px; font-size: 18px; }
+    .adm-shell:has(#ordersSearch) .adm-tabs { padding: 4px 8px; gap: 2px; }
+    .adm-shell:has(#ordersSearch) .adm-tabs button { padding: 4px 10px; font-size: 12.5px; }
+
+    /* البحث والتاريخ والفلاتر: ثلاثة أسطر قصيرة */
+    .ob-tools:has(#ordersSearch) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 5px; padding: 6px 10px; }
+    .ob-tools:has(#ordersSearch) > #ordersSearch { grid-column: 1 / -1; min-height: 34px; padding: 3px 10px; border-width: 1px; border-radius: 9px; }
+    .ob-tools:has(#ordersSearch) .ob-dates,
+    .ob-tools:has(#ordersSearch) .ob-filters { display: contents; }
+    .ob-tools:has(#ordersSearch) .ob-dates label { display: flex; align-items: center; gap: 3px; min-width: 0; font-size: 11.5px; }
+    .ob-tools:has(#ordersSearch) .ob-dates label span { flex: 0 0 auto; }
+    .ob-tools:has(#ordersSearch) .ai.sm { min-height: 30px; height: 30px; padding: 0 6px; font-size: 12.5px; border-width: 1px; border-radius: 8px; width: 100%; min-width: 0; }
+    .ob-tools:has(#ordersSearch) #payFilter { grid-column: 3; grid-row: 2; }
+    .ob-tools:has(#ordersSearch) [data-a="ord-dates-clear"] { grid-column: 1 / -1; min-height: 26px; padding: 0 8px; font-size: 12px; justify-self: start; }
+    .ob-tools:has(#ordersSearch) .seg { grid-column: 1 / -1; padding: 2px; }
+    .ob-tools:has(#ordersSearch) .seg button { flex: 1 0 auto; padding: 3px 8px; font-size: 12.5px; }
+
+    /* الملخص وزر Excel */
+    .adm-shell:has(#ordersSearch) #ordersBody { padding: 8px 8px 16px; gap: 8px; }
+    .adm-shell:has(#ordersSearch) #ordersBody > .ob-stats { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 5px; }
+    .adm-shell:has(#ordersSearch) #ordersBody > .ob-stats > div { padding: 3px 8px; border-radius: 9px; line-height: 1.35; }
+    .adm-shell:has(#ordersSearch) #ordersBody > .ob-stats small { font-size: 11px; }
+    .adm-shell:has(#ordersSearch) #ordersBody > .ob-stats b { font-size: 13.5px; }
+    .adm-shell:has(#ordersSearch) #ordersBody > .cust-actions .ab-mini { min-height: 28px; padding: 2px 10px; font-size: 12px; }
+
+    /* بطاقة الطلب */
+    .adm-shell:has(#ordersSearch) .oc { padding: 8px 10px; gap: 5px; border-radius: 12px; font-size: 13px; line-height: 1.45; }
+    .adm-shell:has(#ordersSearch) .oc-head { gap: 6px; align-items: flex-start; }
+    .adm-shell:has(#ordersSearch) .oc-head > div { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+    .adm-shell:has(#ordersSearch) .oc-head b { font-size: 14px; }
+    .adm-shell:has(#ordersSearch) .oc .tag { font-size: 10.5px; padding: 0 6px; line-height: 1.7; }
+    .adm-shell:has(#ordersSearch) .oc-wait { font-size: 11px; white-space: nowrap; }
+    .adm-shell:has(#ordersSearch) .oc-when { margin-top: -3px; font-size: 11.5px; }
+    .adm-shell:has(#ordersSearch) .oc-cust { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 13px; line-height: 1.45; }
+    .adm-shell:has(#ordersSearch) .oc-cust > small { font-size: 11px; }
+    .adm-shell:has(#ordersSearch) .oc-cust > b { font-size: 13.5px; }
+    .adm-shell:has(#ordersSearch) .oc-cust > span:not([dir]) { flex-basis: 100%; }
+    .adm-shell:has(#ordersSearch) .oc-cust > span:empty { display: none; }
+    .adm-shell:has(#ordersSearch) .oc-cust.oc-gift { padding: 4px 8px; border-radius: 9px; }
+    .adm-shell:has(#ordersSearch) .oc-items { padding: 4px 8px; font-size: 12.5px; gap: 2px; border-radius: 9px; }
+    .adm-shell:has(#ordersSearch) .oc-it { gap: 7px; }
+    .adm-shell:has(#ordersSearch) .oc-th { width: 30px; height: 30px; flex-basis: 30px; border-radius: 6px; }
+    .adm-shell:has(#ordersSearch) .oc-sum { gap: 0 10px; font-size: 12px; }
+    .adm-shell:has(#ordersSearch) .oc-sum b { font-size: 14px; }
+    .adm-shell:has(#ordersSearch) .oc-note { padding: 4px 8px; font-size: 12px; border-radius: 9px; }
+    .adm-shell:has(#ordersSearch) .oc-ctrl { gap: 5px; flex-wrap: nowrap; }
+    .adm-shell:has(#ordersSearch) .oc-ctrl label { flex: 1 1 0; min-width: 0; }
+    .adm-shell:has(#ordersSearch) .oc-ctrl .ai.sm { width: 100%; min-height: 30px; height: 30px; padding: 0 6px; font-size: 12.5px; border-width: 1px; border-radius: 8px; }
+    .adm-shell:has(#ordersSearch) .oc > .af { gap: 1px; }
+    .adm-shell:has(#ordersSearch) .oc > .af > span { font-size: 11px; font-weight: 600; color: var(--a-muted); }
+    .adm-shell:has(#ordersSearch) .oc > .af textarea.ai { min-height: 32px; padding: 3px 8px; line-height: 1.4; border-width: 1px; border-radius: 8px; }
+    .adm-shell:has(#ordersSearch) .oc-actions { gap: 4px; }
+    .adm-shell:has(#ordersSearch) .oc-actions .ab-mini { min-height: 28px; min-width: 28px; padding: 2px 8px; font-size: 11.5px; border-radius: 7px; }
+
+    /* أزرار أسفل الصفحة */
+    .adm-shell:has(#ordersSearch) .ob-foot { gap: 6px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); }
+    .adm-shell:has(#ordersSearch) .ob-foot .ab { min-height: 36px; padding: 4px 8px; font-size: 12.5px; }
+}
