@@ -509,8 +509,9 @@ main { flex: 1; outline: none; }
     border: 1px solid var(--line);
     min-width: 0;
 }
-.card-img { position: relative; display: block; aspect-ratio: 4 / 5; background: var(--img-bg); }
-.card-img img { width: 100%; height: 100%; object-fit: cover; }
+/* مساحة صورة البطاقة: مربعة في كل الشاشات لأن صور المنتجات مربعة، والصورة تملؤها بلا حواف */
+.card-img { position: relative; display: block; aspect-ratio: 1 / 1; overflow: hidden; background: var(--img-bg); }
+.card-img img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .card.soldout .card-img img { filter: grayscale(.7); opacity: .65; }
 
 .badge {
@@ -3201,10 +3202,8 @@ html.lb-open { overflow: hidden; }
     .section-head .more { font-size: 13px; padding: 6px 2px; }
     .rail { gap: 8px; grid-auto-columns: minmax(136px, 41%); }
 
-    /* بطاقة المنتج: صورة أقصر بلا قص */
+    /* بطاقة المنتج */
     .grid { gap: 8px; }
-    .card-img { aspect-ratio: 1 / 1; }
-    .card-img img { object-fit: contain; }
     .badge { top: 5px; inset-inline-start: 5px; padding: 1px 7px; font-size: 10.5px; }
     .card-body { padding: 6px 8px 6px; gap: 2px; }
     .card-name { font-size: 12.5px; line-height: 1.4; }
@@ -3304,7 +3303,6 @@ html.lb-open { overflow: hidden; }
     .ad:not(.ad-multi) .ad-media, .ad:not(.ad-multi) .ad-text { width: 64%; }
     .ad-multi .ad-track { padding-inline: 18%; scroll-padding-inline: 18%; }
     .ad-slide { flex: 0 0 64%; }
-    .card-img { aspect-ratio: 6 / 5; }
     .card-body { padding: 5px 7px 4px; gap: 1px; }
     .card-name { font-size: 12px; line-height: 1.35; }
     .card-action { padding: 0 7px 7px; }
