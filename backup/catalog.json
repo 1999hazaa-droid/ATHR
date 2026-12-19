@@ -6,8 +6,20 @@
   "ad": {
    "bg": "#570418",
    "auto": true,
-   "link": "https://roa-om.com/search/",
+   "link": "https://roa-om.com/p/مج-gta-6-أبيض/",
    "more": [
+    {
+     "bg": "#570418",
+     "link": "https://roa-om.com/search/",
+     "text": "",
+     "type": "image",
+     "title": "",
+     "button": "",
+     "image_alt": "تسوق من روا",
+     "image_url": "https://roa-om.com/images/ads/roa-v4-6-general.jpg",
+     "video_alt": "",
+     "video_url": ""
+    },
     {
      "bg": "#570418",
      "link": "https://roa-om.com/c/stanley/",
@@ -86,8 +98,8 @@
    "type": "image",
    "title": "",
    "button": "",
-   "image_alt": "تسوق من روا",
-   "image_url": "https://roa-om.com/images/ads/roa-v4-6-general.jpg",
+   "image_alt": "مج GTA 6 من روا: لعشاق GTA 6، خلّ شغفك معك في كل رشفة",
+   "image_url": "https://roa-om.com/images/ads/roa-gta6.jpg",
    "video_alt": "",
    "video_url": ""
   },
