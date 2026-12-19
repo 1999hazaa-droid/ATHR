@@ -245,7 +245,8 @@ const ATHR_DEFAULTS = {
         confetti: true,
         tag: true,
         vibrate: true,
-        wa: "🎁✨ *وصلتك هدية!* ✨🎁\n\nهدية مختارة لك بكل حب 💝\n{occasion}\n\n💌 *رسالة لك:*\n«{message}»\n\n👇 افتح بطاقة هديتك:\n{link}\n\n🚚 هديتك في الطريق إليك من {store}",
+        // بدون رسالة صاحب الهدية حتى تبقى مفاجأة: الرسالة تظهر فقط داخل البطاقة
+        wa: "🎁✨ *وصلتك هدية من ROA!*\nهناك هدية اختيرت لك بكل حب ❤️\nافتح الرابط لاكتشاف مفاجأتك:\n{link}",
         banner_title: "أرسلها هدية لمن تحب",
         banner_text: "نوصلها لمن تحب مع بطاقة إهداء رقمية فيها رسالتك، وبدون ذكر السعر.",
         banner_button: "ابدأ",
@@ -858,7 +859,20 @@ function athrUnB64url(code) {
     return new TextDecoder().decode(bytes);
 }
 
-// محتوى البطاقة داخل الرابط نفسه (بدون أي سعر أو رقم هاتف)
+// رمز الرابط المختصر roa-om.com/g/XXXXXXXXXX: 10 حروف وأرقام عشوائية (62^10 احتمال، لا يمكن تخمينه)
+ATHR.GIFT_KEY_RE = /^[A-Za-z0-9]{10}$/;
+ATHR.newGiftKey = function () {
+    const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    let out = "";
+    while (out.length < 10) {
+        const buf = new Uint8Array(16);
+        crypto.getRandomValues(buf);
+        buf.forEach((b) => { if (b < 248 && out.length < 10) out += abc[b % 62]; });
+    }
+    return out;
+};
+
+// محتوى البطاقة داخل الرابط نفسه (الروابط القديمة، وطلب لم يُحفظ بعد بسبب انقطاع الاتصال)
 ATHR.giftCode = (card) => athrB64url(JSON.stringify({
     t: String(card.to || "").slice(0, 60),
     f: String(card.from || "").slice(0, 60),
@@ -868,17 +882,23 @@ ATHR.giftCode = (card) => athrB64url(JSON.stringify({
     ...(card.gender === "boy" ? { g: "b" } : card.gender === "girl" ? { g: "g" } : {})
 }));
 
+// نفس الحقول المختصرة {t,f,m,o,x,g} سواء جاءت من الرابط القديم أو من الطلب المحفوظ (الرابط المختصر)
+ATHR.giftFromData = function (d) {
+    if (!d || typeof d !== "object") return null;
+    return { to: String(d.t || ""), from: String(d.f || ""), msg: String(d.m || ""), occasion: String(d.o || "other"), occasionText: ATHR.cleanOccasion(d.x), gender: d.g === "b" || d.g === "boy" ? "boy" : d.g === "g" || d.g === "girl" ? "girl" : "" };
+};
+
 ATHR.giftDecode = function (code) {
     try {
-        const d = JSON.parse(athrUnB64url(code || ""));
-        return { to: String(d.t || ""), from: String(d.f || ""), msg: String(d.m || ""), occasion: String(d.o || "other"), occasionText: ATHR.cleanOccasion(d.x), gender: d.g === "b" ? "boy" : d.g === "g" ? "girl" : "" };
+        return ATHR.giftFromData(JSON.parse(athrUnB64url(code || "")));
     } catch {
         return null;
     }
 };
 
-// رسالة واتساب للمُهدى إليه: جميلة وفيها رسالة صاحب الهدية ورابط البطاقة
-ATHR.giftWhatsApp = function ({ to, from, msg, occasion, occasionText, link, store, config }) {
+// رسالة واتساب للمُهدى إليه: قصيرة وفيها رابط البطاقة فقط.
+// رسالة صاحب الهدية لا تُكتب هنا أبداً (حتى لو بقي {message} في نص قديم) حتى لا تنكشف المفاجأة قبل فتح البطاقة.
+ATHR.giftWhatsApp = function ({ to, from, occasion, occasionText, link, store, config }) {
     const tpl = (config && ATHR.ct(config, "gift.wa")) || ATHR_DEFAULTS.gift.wa;
     const o = ATHR.giftOccasion(occasion, config, occasionText);
     const values = {
@@ -886,7 +906,7 @@ ATHR.giftWhatsApp = function ({ to, from, msg, occasion, occasionText, link, sto
         from: from || "",
         store: store || "",
         occasion: o.id === "other" ? "" : ATHR.L(o, "for") || "",
-        message: String(msg || "").trim(),
+        message: "",
         link: link || ""
     };
     const out = [];
@@ -1001,14 +1021,17 @@ ATHR.leftText = function (ms) {
     return parts.filter(Boolean).join(en ? " " : " و");
 };
 
-ATHR.giftCardPath = (order) => ATHR.url.page("gift", `c=${ATHR.giftCode({
+// رابط البطاقة: مختصر من نطاق المتجر إذا كان للطلب رمز، وإلا الرابط القديم
+ATHR.giftCardPath = (order) => (order && ATHR.GIFT_KEY_RE.test(String(order.gift_code || ""))
+    ? `${ATHR.base()}g/${order.gift_code}`
+    : ATHR.url.page("gift", `c=${ATHR.giftCode({
     to: order.gift_name,
     from: String(order.customer_name || "").trim(),
     msg: order.gift_message,
     occasion: order.gift_occasion,
     occasionText: order.gift_occasion_text,
     gender: order.gift_for
-})}`);
+})}`));
 
 // =====================================================
 // رسالة الطلب (واتساب ونسخ الطلب): قصيرة وواضحة، بالعربي دائماً

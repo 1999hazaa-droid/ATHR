@@ -2334,3 +2334,38 @@ grant execute on function public.bought_together(int) to anon, authenticated;
 -- public.security_mfa_set(p_on boolean)  (admin + aal2 + verified factor to turn on; logs to admin_log)
 -- Recovery if the phone is lost:  update public.admin_users set mfa_required = false;
 -- store_settings.config.sales.marketing_default = false  (marketing checkbox unchecked by default)
+
+-- =====================================================
+-- v-gift-short (2026-12-19): روابط بطاقات الإهداء المختصرة roa-om.com/g/<رمز>
+-- (Cloudflare transform rule: /g/* -> /gift/ ، والصفحة تقرأ الرمز من الرابط)
+-- =====================================================
+-- روابط بطاقات الإهداء المختصرة: roa-om.com/g/<رمز عشوائي من 10 حروف وأرقام>
+alter table public.orders
+    add column if not exists gift_code text;
+do $c$ begin
+    alter table public.orders add constraint orders_gift_code_format check (gift_code is null or gift_code ~ '^[A-Za-z0-9]{10}$');
+exception when duplicate_object then null; end $c$;
+create unique index if not exists orders_gift_code_key on public.orders (gift_code) where gift_code is not null;
+
+-- محتوى البطاقة فقط (الاسم والرسالة والمناسبة واللون): بدون سعر أو هاتف أو عنوان
+create or replace function public.gift_card(k text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $f$
+    select jsonb_build_object(
+        't', coalesce(o.gift_name, ''),
+        'f', coalesce(o.customer_name, ''),
+        'm', coalesce(o.gift_message, ''),
+        'o', coalesce(o.gift_occasion, 'other'),
+        'x', o.gift_occasion_text,
+        'g', case o.gift_for when 'boy' then 'b' when 'girl' then 'g' else null end
+    )
+    from public.orders o
+    where k ~ '^[A-Za-z0-9]{10}$' and o.gift_code = k and o.gift
+    limit 1
+$f$;
+revoke all on function public.gift_card(text) from public;
+grant execute on function public.gift_card(text) to anon, authenticated;

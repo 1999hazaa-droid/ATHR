@@ -760,6 +760,7 @@
             case "fav": return { name: "fav" };
             case "points": return { name: "points" };
             case "gift": return { name: "gift", c: params.get("c") || "" };
+            case "g": return { name: "gift", k: ATHR.GIFT_KEY_RE.test(b || "") ? b : "-" };
             default: return { name: "notfound" };
         }
     }
@@ -840,7 +841,7 @@
             case "checkout": renderCheckout(); break;
             case "done": renderDone(route.no); break;
             case "review": renderReview(route); break;
-            case "gift": giftFont(); view.innerHTML = V.giftPage(v(), ATHR.giftDecode(route.c)); break;
+            case "gift": giftFont(); if (route.k) renderGiftKey(route.k); else view.innerHTML = V.giftPage(v(), ATHR.giftDecode(route.c)); break;
             default: renderNotFound();
         }
 
@@ -2625,6 +2626,8 @@
             gift_occasion: gift ? ATHR.giftOccasion(customOcc ? "custom" : values.gift_occasion === "custom" ? "other" : values.gift_occasion, cfg, customOcc).id : null,
             gift_occasion_text: customOcc || null,
             gift_for: gift && ATHR.giftGendersOn(cfg) && ATHR.GIFT_FOR.includes(values.gift_for) ? values.gift_for : null,
+            // رمز الرابط المختصر لبطاقة الإهداء (roa-om.com/g/الرمز)
+            gift_code: gift && cfg.sales.gift_card !== false ? ATHR.newGiftKey() : null,
             marketing_ok: Boolean(values.marketing_ok),
             delivery_name: d.name,
             delivery_type: d.type === "office" ? "office" : "home",
@@ -2660,6 +2663,7 @@
                     // لو سبق وأعدنا المحاولة بسبب انقطاع، فالأرجح أن الطلب انحفظ فعلاً والرد ضاع: لا نكرره
                     if (netRetried) { saved = true; break; }
                     order.order_no = ATHR.newOrderNo();
+                    if (order.gift_code) order.gift_code = ATHR.newGiftKey();
                 } else if (/^athr: stock\|/.test(String(error.message || ""))) {
                     // الكمية نفدت أثناء الطلب: نوقف ونخبر الزبون بدل إرسال طلب لا يمكن تجهيزه
                     const [, name, left] = String(error.message).split("|");
@@ -2706,7 +2710,8 @@
 
         if (saved) track("order");
         if (saved) purchaseOnce(order, tt.lines);
-        const message = orderMessage({ ...order, ship_kg: tt.kg });
+        // الرابط المختصر يعمل بعد حفظ الطلب فقط؛ إذا لم يُحفظ نستخدم رابط البطاقة الكامل
+        const message = orderMessage({ ...order, ship_kg: tt.kg, ...(saved ? {} : { gift_code: null }) });
         storage.set(KEYS.lastOrder, { order, message, payment: p, saved });
         placing = false;
         history.pushState({}, "", `${BASE}done/?no=${encodeURIComponent(order.order_no)}`);
@@ -2724,6 +2729,33 @@
     function deliveryName(name) {
         const d = (C().order.delivery || []).find((x) => x.name === name);
         return d ? L(d, "name") : name;
+    }
+
+    // الرابط المختصر roa-om.com/g/الرمز: نجلب محتوى البطاقة من الطلب المحفوظ (الاسم والرسالة والمناسبة فقط)
+    const giftKeyCache = new Map();
+    async function renderGiftKey(k) {
+        const view = $("#view");
+        const show = (card) => {
+            if (S.route.name !== "gift" || S.route.k !== k) return;
+            view.innerHTML = V.giftPage(v(), card);
+        };
+        if (giftKeyCache.has(k)) { show(giftKeyCache.get(k)); return; }
+        view.innerHTML = `<div class="wrap page-loading" aria-busy="true"><span class="spinner" aria-hidden="true"></span></div>`;
+        let card = null;
+        if (ATHR.GIFT_KEY_RE.test(k)) {
+            for (let attempt = 0; attempt < 3 && !card; attempt++) {
+                try {
+                    const d = await rest("rpc/gift_card", { method: "POST", body: { k }, timeout: 10000 });
+                    card = ATHR.giftFromData(d);
+                    break;
+                } catch (error) {
+                    if (error.status) break;
+                    await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+                }
+            }
+        }
+        if (card) giftKeyCache.set(k, card);
+        show(card);
     }
 
     // بطاقة الإهداء الرقمية بعد طلب الهدية: معاينة وإرسال للمُهدى إليه عبر واتساب
@@ -2944,7 +2976,7 @@
                     ${isOnline ? `<a class="btn btn-primary btn-block" href="${esc(payment.link)}" target="_blank" rel="noopener">${esc(t("ادفع الآن ({amount})", { amount: money(order.total) }))}</a>` : ""}
                     ${payment && payment.type === "bank" ? `<div><p class="muted" style="font-weight:500">${esc(t("حوّل {amount}:", { amount: `${money(order.total)}${code === "OM" ? "" : ` (≈ ${ATHR.moneyIn(order.total, cfg, code)})`}` }))}</p>${bankRows(payment)}</div>` : ""}
                 </div>
-                ${giftDoneHTML(order, code)}
+                ${giftDoneHTML(last.saved === false ? { ...order, gift_code: null } : order, code)}
                 ${loyaltyDoneHTML(order)}
                 <p class="muted" style="text-align:center"><a href="${ATHR.url.page("track", `o=${encodeURIComponent(order.order_no)}`)}">${esc(t("تتبع حالة طلبك"))}</a></p>
                 <div class="panel">

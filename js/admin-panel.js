@@ -1015,7 +1015,7 @@
     function giftWaSample() {
         return ATHR.withLang("ar", () => ATHR.giftWhatsApp({
             ...GIFT_SAMPLE,
-            link: siteLink(`${ATHR.base()}gift/?c=…`),
+            link: siteLink(`${ATHR.base()}g/aB3dE5fG7h`),
             store: ATHR.storeName(cfg()),
             config: cfg()
         }));
@@ -1128,7 +1128,7 @@
                 ${area("config.gift.wa", "نص الرسالة", { rows: 12, placeholder: D.wa })}
                 <div class="offer-preview"><small class="adm-muted">هكذا تصل (مثال):</small><pre id="giftWaPreview">${esc(giftWaSample())}</pre></div>
                 <button class="ab-mini" type="button" data-gift-wa-reset>الرجوع للرسالة الأصلية</button>`,
-                "{to} المُهدى إليه · {from} صاحب الهدية · {occasion} سطر المناسبة · {message} رسالة صاحب الهدية · {link} رابط البطاقة · {store} المتجر. السطر الذي قيمته فارغة يُحذف تلقائياً، والكلام بين *نجمتين* يظهر عريضاً في واتساب.")}
+                "{to} المُهدى إليه · {from} صاحب الهدية · {occasion} سطر المناسبة · {link} رابط البطاقة · {store} المتجر. رسالة صاحب الهدية لا تُكتب في واتساب أبداً حتى تبقى مفاجأة، وتظهر فقط داخل البطاقة. السطر الذي قيمته فارغة يُحذف تلقائياً، والكلام بين *نجمتين* يظهر عريضاً في واتساب.")}
             ${card("المناسبات", `
                 ${toggle("config.gift.custom_occasion", "✏️ الزبون يكتب مناسبة أخرى بنفسه", { help: "يظهر زر «مناسبة أخرى» في صفحة الطلب، فيكتب الزبون اسمها (مثل: عيد الأم، ترقية، نجاح). يظهر الاسم في بطاقة الإهداء ورسالة واتساب ورسالة الطلب." })}
                 <ul class="items">${occ}</ul>`, "اترك الخانة فارغة لتبقى على النص الأصلي. أطفئ أي مناسبة لا تريدها في صفحة الطلب.")}
