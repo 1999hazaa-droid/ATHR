@@ -1111,6 +1111,7 @@
         const p = adParts();
         if (!p) return;
         p.box.querySelectorAll("[data-ad-dot]").forEach((d, i) => { if (i === AD.i) d.setAttribute("aria-current", "true"); else d.removeAttribute("aria-current"); });
+        p.slides.forEach((sl, i) => sl.classList.toggle("is-on", i === AD.i)); // الإعلان الظاهر بارز، والجيران يظهر طرفهم أصغر وأخف
         playAd();
     }
 
@@ -1136,6 +1137,20 @@
         if (AD.i >= p.slides.length) AD.i = 0;
         if (AD.i) p.track.scrollTo({ left: adSign(p) * AD.i * adStep(p), behavior: "auto" });
         adMark();
+        p.box.setAttribute("data-peek", "");
+        // لمس طرف الإعلان المجاور ينقل إليه بدل فتح رابطه
+        p.track.addEventListener("click", (e) => {
+            const sl = e.target.closest(".ad-slide");
+            const q = adParts();
+            if (!sl || !q) return;
+            const i = q.slides.indexOf(sl);
+            if (i < 0 || i === AD.i) return;
+            e.preventDefault();
+            e.stopPropagation();
+            AD.hold = Date.now() + 7000;
+            adGo(i, true);
+            adSchedule();
+        }, true);
         let settle = 0;
         p.track.addEventListener("scroll", () => {
             clearTimeout(settle);

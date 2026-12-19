@@ -3339,6 +3339,27 @@ html.lb-open { overflow: hidden; }
     .ad-slide > .ad-media, .ad-slide > .ad-text, .ad:not(.ad-multi) .ad-media, .ad:not(.ad-multi) .ad-text { width: min(100%, 900px); margin-inline: auto; }
     .ad-media img, .ad-media video { max-height: none; }
 }
+/* الإعلانات: طرف الإعلان التالي (والسابق) يظهر قليلاً، والإعلان الحالي بارز وينتقل بحركة ناعمة */
+.ad-multi[data-peek] .ad-slide { transition: transform .55s cubic-bezier(.22, .8, .24, 1), opacity .55s ease; }
+.ad-multi[data-peek] .ad-slide:not(.is-on) { transform: scale(.95); opacity: .55; cursor: pointer; }
+@media (max-width: 759px) {
+    .ad-multi .ad-track { gap: 2vw; padding-inline: 10vw; scroll-padding-inline: 10vw; }
+    .ad-multi .ad-slide { flex: 0 0 80vw; }
+}
+@media (min-width: 760px) {
+    /* الشريط يمتد في الفراغ الجانبي (بحد 120px) فيبقى الإعلان بعرضه المعتاد (حتى 900px) ويظهر طرف جيرانه */
+    .ad-multi { container-type: inline-size; }
+    .ad-multi .ad-track {
+        --ad-out: max(0px, min(120px, (100vw - 100cqw) / 2 - 12px));
+        --ad-w: min(900px, 100cqw + 2 * var(--ad-out) - 120px);
+        gap: 16px; margin-inline: calc(-1 * var(--ad-out));
+        padding-inline: calc((100cqw + 2 * var(--ad-out) - var(--ad-w)) / 2);
+        scroll-padding-inline: calc((100cqw + 2 * var(--ad-out) - var(--ad-w)) / 2);
+    }
+    .ad-multi .ad-slide { flex: 0 0 var(--ad-w); }
+    .ad-multi .ad-slide > .ad-media, .ad-multi .ad-slide > .ad-text { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .ad-multi[data-peek] .ad-slide { transition: none; } }
 /* الشطب على اللون غير المتاح: داخل دائرة اللون نفسها (كان يتأثر بمنطقة اللمس الموسّعة) */
 .sw[data-out]::after { inset: 50% auto auto 50%; width: 22px; height: 2px; margin: -1px 0 0 -11px; transform: rotate(-45deg); pointer-events: none; }
 
