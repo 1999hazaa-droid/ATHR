@@ -1096,6 +1096,10 @@ html.theme-dark .adm {
 .ad-tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: -4px; }
 .ad-add { margin: 2px 0 10px; border: 1.5px dashed color-mix(in srgb, var(--a-primary) 45%, transparent); min-height: 48px; }
 .ad-tip { margin: 0 4px 14px; }
+.ad-off-badge { display: inline-flex; align-items: center; vertical-align: middle; min-height: 22px; margin-inline-start: 6px; padding: 0 9px; border-radius: 99px; background: #FDECEA; color: #B3261E; font-size: 12px; font-weight: 700; }
+html.theme-dark .ad-off-badge { background: #3A1715; color: #F7C6C1; }
+.adm-card.ad-off { border-style: dashed; background: var(--a-bg); }
+.adm-card.ad-off .up-prev { opacity: .5; }
 
 /* v27 — سعر موحّد وخصومات */
 .bp-stats { display: flex; flex-wrap: wrap; gap: 6px; }

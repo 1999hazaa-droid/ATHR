@@ -686,7 +686,15 @@
 
     V.ad = function (v) {
         if (!v.cfg.ad.show) return "";
-        const parts = ATHR.adSlides(v.cfg).filter((s) => V.adLive(v, s)).map((s, i) => V.adSlide(v, s, i)).filter(Boolean);
+        // الإعلان المقفول يبقى محفوظ في الإعدادات لكنه ما يدخل الشريط ولا النقاط
+        // i = مكانه الأصلي (الأول نصوصه من config.ad)، lead = أول إعلان يظهر فعلاً
+        let lead = true;
+        const parts = ATHR.adSlides(v.cfg).map((s, i) => {
+            if (!ATHR.adOn(s) || !V.adLive(v, s)) return "";
+            const html = V.adSlide(v, s, i, lead);
+            if (html) lead = false;
+            return html;
+        }).filter(Boolean);
         if (!parts.length) return "";
         if (parts.length === 1) return `<section class="ad wrap" id="ad">${parts[0]}</section>`;
         // أكثر من إعلان: الزبون يسحب يمين ويسار، والنقاط تحت توضح وين وصل
@@ -698,10 +706,11 @@
     };
 
     // إعلان واحد: الأول نصوصه من config.ad (وترجمته)، والإضافي من حقوله مباشرة
-    V.adSlide = function (v, ad, i) {
+    V.adSlide = function (v, ad, i, lead = i === 0) {
         if (!ATHR.adReady(ad)) return "";
-        const first = i === 0;
-        const txt = (k) => (first ? ct(v, `ad.${k}`) : ATHR.L(ad, k));
+        const own = i === 0;
+        const first = lead;
+        const txt = (k) => (own ? ct(v, `ad.${k}`) : ATHR.L(ad, k));
         const raw = ATHR.isSafeLink(ad.link) && ad.link ? ad.link : "";
         const local = ATHR.adLocalLink(raw);
         const link = local && !/^https?:/i.test(local) && !local.startsWith("#") ? ATHR.base() + local.replace(/^\//, "") : local;

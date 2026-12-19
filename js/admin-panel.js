@@ -597,8 +597,9 @@
         return `<label class="af"><span>${label}</span><textarea class="ai" rows="${rows}" data-bind="${path}"${placeholder ? ` placeholder="${esc(placeholder)}"` : ""}>${esc(getPath(path) ?? "")}</textarea>${help ? `<small>${help}</small>` : ""}</label>`;
     }
 
-    function toggle(path, label, { help = "", rerender = false } = {}) {
-        return `<label class="at"><input type="checkbox" data-bind="${path}" data-type="bool"${getPath(path) ? " checked" : ""}${rerender ? " data-rerender" : ""}><span class="at-ui" aria-hidden="true"></span><span class="at-text"><b>${label}</b>${help ? `<small>${help}</small>` : ""}</span></label>`;
+    // off: المفتاح مفعّل لما تكون القيمة المحفوظة false (مثل «يظهر» والحقل اسمه hidden)
+    function toggle(path, label, { help = "", rerender = false, off = false } = {}) {
+        return `<label class="at"><input type="checkbox" data-bind="${path}" data-type="${off ? "off" : "bool"}"${(off ? getPath(path) !== true : getPath(path)) ? " checked" : ""}${rerender ? " data-rerender" : ""}><span class="at-ui" aria-hidden="true"></span><span class="at-text"><b>${label}</b>${help ? `<small>${help}</small>` : ""}</span></label>`;
     }
 
     function select(path, label, options, { rerender = false, type = "", help = "" } = {}) {
@@ -1159,11 +1160,13 @@
         const ad = cfg().ad;
         if (!Array.isArray(ad.more)) ad.more = [];
         const n = 1 + ad.more.length;
+        const off = ATHR.adSlides(cfg()).filter((x) => !ATHR.adOn(x)).length;
         let top = toggle("config.ad.show", "إظهار الإعلانات في المتجر");
         if (n > 1) top += toggle("config.ad.auto", "تقليب تلقائي", { help: "يتغيّر الإعلان كل 5 ثواني، ويوقف لما الزبون يلمسه." });
         top += `<p class="adm-muted">${n > 1
-            ? `عندك ${n} إعلانات. الزبون يسحب الإعلان يمين ويسار ويتغيّر، وتحته نقاط توضح كم إعلان.`
+            ? `عندك ${n} إعلانات${off ? `، منها ${off} مخفي ما يظهر للزبون` : ""}. الزبون يسحب الإعلان يمين ويسار ويتغيّر، وتحته نقاط توضح كم إعلان.`
             : "تقدر تضيف أكثر من إعلان، والزبون يسحب الشاشة ويتغيّر الإعلان."}</p>`;
+        top += `<p class="adm-muted">تقدر تخفي أي إعلان بمفتاح «يظهر في المتجر» داخل بطاقته بدون ما تحذفه، وترجّعه متى ما تبي.</p>`;
         let html = card("الإعلانات", top, "مستطيل يظهر أعلى الصفحة الرئيسية قبل الواجهة.");
         for (let i = 0; i < n; i++) html += adSlideCard(i, n);
         html += `<button class="ab ab-soft ab-block ad-add" type="button" data-a="ad-add">+ إضافة إعلان</button>`;
@@ -1179,7 +1182,12 @@
                 ${i < n - 1 ? `<button class="ab-mini" type="button" data-a="ad-move" data-i="${i}" data-dir="1" aria-label="أخّر الإعلان ${i + 1}">⬇️ بعد</button>` : ""}
                 <button class="ab-mini danger" type="button" data-a="ad-del" data-i="${i}" aria-label="حذف الإعلان ${i + 1}">🗑️ حذف</button>
             </div>` : "";
-        let body = tools + select(`${base}.type`, "نوع الإعلان", [["image", "صورة جاهزة (تصميمي الخاص)"], ["video", "فيديو جاهز"], ["text", "تصميم نصي أعدّله هنا"]], { rerender: true });
+        const shown = ATHR.adOn(ad);
+        let body = tools + toggle(`${base}.hidden`, "يظهر في المتجر", {
+            off: true,
+            rerender: true,
+            help: shown ? "اقفل المفتاح لإخفاء الإعلان مؤقتاً. يبقى محفوظ بصورته ورابطه ومكانه." : "مخفي الآن ولا يظهر للزبون. شغّل المفتاح لإرجاعه بنفس مكانه."
+        }) + select(`${base}.type`, "نوع الإعلان", [["image", "صورة جاهزة (تصميمي الخاص)"], ["video", "فيديو جاهز"], ["text", "تصميم نصي أعدّله هنا"]], { rerender: true });
         if (ad.type === "image") {
             body += `<div class="af"><span>صورة الإعلان</span>${uploadButton(ad.image_url ? "تغيير الصورة" : "اختيار صورة", `data-upload="${base}.image_url" data-kind="ad"`, { current: ad.image_url, remove: ad.image_url ? `data-clear="${base}.image_url"` : "" })}</div>`;
             body += text(`${base}.image_alt`, "وصف قصير للصورة (للقارئات الصوتية)");
@@ -1199,7 +1207,9 @@
             placeholder: "https://  أو  c/clubs/",
             help: ad.type === "text" ? "إن لم تكتب رابطاً، يفتح الزر قسم المنتجات. لرابط قسم اكتب مثلاً c/clubs/" : "لرابط قسم اكتب مثلاً c/clubs/ ولمنتج انسخ رابطه من صفحة المنتج."
         });
-        return card(n > 1 ? `الإعلان ${i + 1}` : "الإعلان", body);
+        const title = (n > 1 ? `الإعلان ${i + 1}` : "الإعلان") + (shown ? "" : ` <span class="ad-off-badge">مخفي</span>`);
+        const html = card(title, body);
+        return shown ? html : html.replace('<section class="adm-card">', '<section class="adm-card ad-off">');
     }
 
     // نسخ حقول إعلان وكتابتها (عشان التقديم والتأخير والحذف بين الأول والإضافية)
@@ -4572,6 +4582,7 @@
     function bindValue(t) {
         let value;
         if (t.dataset.type === "bool") value = t.checked;
+        else if (t.dataset.type === "off") value = !t.checked;
         else if (t.dataset.type === "number") value = t.value === "" ? null : Number(ATHR.digits(t.value));
         else value = t.value;
         setPath(t.dataset.bind, value);
@@ -5488,6 +5499,7 @@
         if (c.ad.show) {
             const slides = ATHR.adSlides(c);
             slides.forEach((x, i) => {
+                if (!ATHR.adOn(x)) return; // المخفي ما يظهر للزبون، فلا نوقف النشر بسببه
                 const who = slides.length > 1 ? `الإعلان ${i + 1}` : "الإعلان";
                 if (x.type === "image" && !x.image_url) add("ad", `${who} مفعّل بدون صورة.`);
                 if (x.type === "video" && !x.video_url) add("ad", `${who} مفعّل بدون فيديو.`);

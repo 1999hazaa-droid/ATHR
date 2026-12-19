@@ -98,6 +98,7 @@ const ATHR_DEFAULTS = {
         button: "",
         bg: "#570418",
         link: "",
+        hidden: false,
         more: [],
         auto: true
     },
@@ -320,7 +321,8 @@ ATHR.ct = function (config, path) {
 };
 
 // الإعلانات أعلى الرئيسية: الأول محفوظ في config.ad نفسه (مثل قبل)، والإضافية في config.ad.more
-ATHR.AD_FIELDS = ["type", "image_url", "image_alt", "video_url", "video_alt", "title", "text", "button", "bg", "link"];
+// hidden: الإعلان محفوظ بكل حقوله لكنه مقفول (لا يظهر للزبون) حتى يرجّعه صاحب المتجر
+ATHR.AD_FIELDS = ["type", "image_url", "image_alt", "video_url", "video_alt", "title", "text", "button", "bg", "link", "hidden"];
 ATHR.adSlides = function (config) {
     const ad = (config && config.ad) || {};
     const first = {};
@@ -338,6 +340,7 @@ ATHR.adKey = (s) => {
 };
 // رابط يخص المتجر نفسه يُفتح في نفس النافذة (لا نافذة جديدة)
 ATHR.adLocalLink = (link) => String(link || "").replace(/^https?:\/\/(www\.)?roa-om\.com\//i, "");
+ATHR.adOn = (s) => Boolean(s && s.hidden !== true);
 ATHR.adReady = (s) => Boolean(s && ((s.type === "image" && s.image_url) || (s.type === "video" && s.video_url) || (s.type === "text" && String(s.title || s.text || "").trim())));
 
 // شعارات المتجر: الرأس (عريض أو مربع)، أسفل الصفحة (متراكب)، والفاتح للخلفيات الملوّنة
