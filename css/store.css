@@ -418,7 +418,8 @@ main { flex: 1; outline: none; }
 .tiles.mq.mq-off .tiles-track, .tab-hidden .tiles.mq .tiles-track { animation-play-state: paused; }
 @media (hover: hover) { .tiles.mq:hover .tiles-track { animation-play-state: paused; } }
 .tiles.mq-ready { scroll-snap-type: none; }
-.tiles.mq { overflow-x: hidden; }
+/* الشريط يبقى قابل للتمرير حتى أثناء الانسياب: سفاري الآيباد/الآيفون يحدد وقت لمسة الإصبع هل الشريط يتسحب أو لا،
+   ولو كان مقفول (overflow hidden) لحظتها ما يتحرك مع السحبة. الشكل نفسه لأن موضع التمرير يبقى صفر أثناء الانسياب */
 @keyframes tilesMq { from { transform: translate3d(var(--mq-a, 0px), 0, 0); } to { transform: translate3d(var(--mq-b, 0px), 0, 0); } }
 @media (min-width: 1152px) { .tiles { padding-inline: calc((100% - var(--wrap)) / 2); } }
 
@@ -2364,6 +2365,8 @@ textarea.input { min-height: 62px; line-height: 1.5; }
 /* أكثر من إعلان: شريط يتسحب باليد مع نقاط تحت */
 .ad-multi .ad-track { display: flex; align-items: center; gap: 10px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; border-radius: var(--r); }
 .ad-multi .ad-track::-webkit-scrollbar { display: none; }
+/* الصور داخل الأشرطة ما تنسحب كصورة (في الآيباد السحب على صورة داخل رابط ممكن يبدأ «سحب وإفلات» بدل تحريك الشريط) */
+.ad-track img, .rail img, .tiles img { -webkit-user-drag: none; }
 .ad-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: center; scroll-snap-stop: always; }
 .ad-slide > .ad-media, .ad-slide > .ad-text { width: 100%; }
 .ad-dots { display: flex; justify-content: center; gap: 2px; margin-top: 4px; }

@@ -4480,7 +4480,8 @@
             if (tiles.length < 3) return;
             const gap = parseFloat(getComputedStyle(nav).columnGap || getComputedStyle(nav).gap) || 0;
             const set = tiles.reduce((w, t) => w + t.getBoundingClientRect().width, 0) + gap * tiles.length;
-            if (set < nav.clientWidth * 1.1) return;
+            // الانسياب يشتغل كل ما كانت الأقسام أعرض من الشاشة (كان يشترط 10% زيادة، فكانت واقفة ومقصوصة في الآيباد)
+            if (set <= nav.clientWidth) return;
             nav.dataset.mq = "1";
             const track = document.createElement("div");
             track.className = "tiles-track";
@@ -4558,6 +4559,50 @@
             if (io) io.observe(nav);
             enhance(nav);
         }, 700);
+    }
+
+    // سحب الإصبع على الأشرطة الأفقية (الإعلانات، الأقسام، المنتجات): المتصفح هو اللي يحرّكها عادةً.
+    // في سفاري الآيباد/الآيفون أحياناً ما يتحرك الشريط مع السحبة (الإصبع يروح لتمرير الصفحة)،
+    // فبعد رفع الإصبع لو كانت السحبة أفقية واضحة والشريط ما تحرك أبداً، نحرّكه نحن خطوة بنفس الاتجاه.
+    // لو المتصفح حرّكه بنفسه (مثل الجوال) ما نسوي شي، فالحركة الحالية تبقى كما هي.
+    function startSwipeAssist() {
+        const SEL = ".ad-track, .rail, nav.tiles";
+        let st = null;
+        document.addEventListener("touchstart", (e) => {
+            st = null;
+            if (e.touches.length !== 1) return;
+            const el = e.target && e.target.closest && e.target.closest(SEL);
+            if (!el) return;
+            const t = e.touches[0];
+            st = { el, x: t.clientX, y: t.clientY, sl: el.scrollLeft, ad: el.classList.contains("ad-track") ? AD.i : -1 };
+        }, { passive: true, capture: true });
+        document.addEventListener("touchend", (e) => {
+            const s = st;
+            st = null;
+            if (!s || !s.el.isConnected || e.touches.length) return;
+            const t = e.changedTouches[0];
+            const dx = t.clientX - s.x, dy = t.clientY - s.y;
+            if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.8) return; // سحبة عمودية أو قصيرة: نتركها للصفحة
+            setTimeout(() => {
+                const el = s.el;
+                if (!el.isConnected || Math.abs(el.scrollLeft - s.sl) > 6) return; // المتصفح حرّكه بنفسه
+                if (s.ad >= 0 && AD.i !== s.ad) return;
+                const rtl = getComputedStyle(el).direction === "rtl";
+                if (s.ad >= 0) {
+                    const p = adParts();
+                    if (!p || p.track !== el) return;
+                    // في العربية السحب لليمين يجيب الإعلان التالي، وفي الإنجليزية العكس (بدون رجوع من الأخير للأول)
+                    const next = s.ad + (dx > 0 ? 1 : -1) * (rtl ? 1 : -1);
+                    if (next < 0 || next >= p.slides.length) return;
+                    AD.hold = Date.now() + 7000;
+                    adGo(next, true);
+                    adSchedule();
+                    return;
+                }
+                el.scrollBy({ left: -Math.sign(dx) * Math.max(120, el.clientWidth * 0.8), behavior: "smooth" });
+            }, 320);
+        }, { passive: true, capture: true });
+        document.addEventListener("touchcancel", () => { st = null; }, { passive: true, capture: true });
     }
 
     // رمز الريال العماني: يستبدل النص «ر.ع» بصورة الرمز الرسمي (PNG شفاف) في كل الأسعار داخل المتجر
@@ -4662,6 +4707,7 @@
     S.route = parseRoute();
     trackVisit();
     startTilesAuto();
+    startSwipeAssist();
     startOmrSymbol();
     S.country = guessCountry();
     updateCartUI();
