@@ -1119,8 +1119,8 @@
         const p = adParts();
         if (!p || p.box.hasAttribute("data-manual") || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
         const vid = p.slides[AD.i] && p.slides[AD.i].querySelector("video");
-        // الصورة تبقى 5 ثواني، والفيديو مدته (بين 5 و 12 ثانية)
-        const ms = vid && Number.isFinite(vid.duration) && vid.duration > 0 ? Math.min(Math.max(vid.duration * 1000, 5000), 12000) : 5000;
+        // الصورة تبقى 3 ثواني، والفيديو مدته (بين 3 و 12 ثانية)
+        const ms = vid && Number.isFinite(vid.duration) && vid.duration > 0 ? Math.min(Math.max(vid.duration * 1000, 3000), 12000) : 3000;
         AD.timer = setTimeout(() => {
             if (document.hidden || !AD.visible || Date.now() < AD.hold) { adSchedule(); return; }
             adGo(AD.i + 1, true);
