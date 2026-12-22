@@ -3439,3 +3439,50 @@ html.tpl-roa[data-mode="light"] :is(#best, #sets).boxed .set-imgs, html.tpl-roa[
     :is(#best, #sets).boxed.open .rail { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 }
 @media (min-width: 1100px) { :is(#best, #sets).boxed:not(.open) .rail-all.few { display: none; } }
+
+/* =====================================================
+   الرئيسية: «وصل حديثاً» و«المزيد من منتجاتنا» — بطاقات أصغر موحّدة
+   نفس العرض للقسمين: جوال 2 · آيباد 4–5 · كمبيوتر 6
+===================================================== */
+:is(#new, #catalog) { --hc: min(152px, calc((100% - 8px) / 2)); --hg: 8px; }
+#new .rail { grid-auto-columns: var(--hc); gap: var(--hg); align-items: stretch; }
+#catalog .grid { grid-template-columns: repeat(2, var(--hc)); justify-content: center; gap: var(--hg); }
+@media (min-width: 640px) {
+    :is(#new, #catalog) { --hc: calc((100% - 30px) / 4); --hg: 10px; }
+    #catalog .grid { grid-template-columns: repeat(4, var(--hc)); }
+}
+@media (min-width: 800px) {
+    :is(#new, #catalog) { --hc: calc((100% - 40px) / 5); }
+    #catalog .grid { grid-template-columns: repeat(5, var(--hc)); }
+}
+@media (min-width: 1100px) {
+    :is(#new, #catalog) { --hc: calc((100% - 50px) / 6); }
+    #catalog .grid { grid-template-columns: repeat(6, var(--hc)); }
+}
+:is(#new, #catalog) .card { border-radius: 14px; }
+:is(#new, #catalog) .card-body { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px 7px; }
+:is(#new, #catalog) .card-name { font-size: 12.5px; line-height: 1.4; min-height: 2.8em; flex: none; }
+:is(#new, #catalog) :is(.swatches, .color-tag) { min-height: 22px; }
+:is(#new, #catalog) .color-tag { font-size: 11.5px; gap: 5px; }
+:is(#new, #catalog) .color-tag .dot { width: 12px; height: 12px; }
+:is(#new, #catalog) .swatches { gap: 2px 5px; }
+:is(#new, #catalog) .sw { flex-basis: 22px; width: 22px; height: 22px; }
+:is(#new, #catalog) .sw .dot { width: 13px; height: 13px; }
+:is(#new, #catalog) .sw-name { font-size: 11px; }
+:is(#new, #catalog) .price { gap: 0 6px; }
+:is(#new, #catalog) .price b { font-size: 15px; }
+:is(#new, #catalog) .price s { font-size: 11.5px; }
+:is(#new, #catalog) :is(.card-rate, .card-low, .card-proof) { font-size: 11px; margin: 0; }
+:is(#new, #catalog) .card-action { padding: 0 8px 8px; }
+:is(#new, #catalog) .card-action .btn { position: relative; min-height: 36px; font-size: 12.5px; padding: 0 6px; }
+/* مساحة ضغط 44px مع زر أصغر شكلاً */
+:is(#new, #catalog) .card-action .btn::after { content: ""; position: absolute; inset: -4px 0; }
+:is(#new, #catalog) .card-action .stepper { height: 36px; min-width: 0; grid-template-columns: 34px 1fr 34px; }
+:is(#new, #catalog) .badge { top: 6px; inset-inline-start: 6px; padding: 1px 7px; font-size: 10.5px; border-radius: 6px; }
+:is(#new, #catalog) .card .fav-btn { width: 30px; height: 30px; top: 5px; inset-inline-end: 5px; }
+:is(#new, #catalog) .card .fav-btn svg { width: 17px; height: 17px; }
+:is(#new, #catalog) .card .fav-btn::after { content: ""; position: absolute; inset: -7px; }
+:is(#new, #catalog) .card-name + .price { margin-top: 24px; }
+:is(#new, #catalog) .card-img { flex: none; width: 100%; }
+@media (max-width: 359px) { :is(#new, #catalog) .price { min-height: 44px; align-content: flex-start; } }
+@media (max-width: 639px) { :is(#new, #catalog) .card-name { font-size: 12px; } }
