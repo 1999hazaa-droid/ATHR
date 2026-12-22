@@ -298,3 +298,13 @@ update storage.buckets
    set file_size_limit = 52428800,
        allowed_mime_types = array['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm','video/quicktime']
  where id = 'product-images';
+
+-- ---------- 7) التقييمات المعتمدة تظهر للزوار (بدون رقم الطلب) ----------
+drop policy if exists "visitors read approved reviews" on public.reviews;
+create policy "visitors read approved reviews" on public.reviews
+    for select to anon using (status = 'approved');
+drop policy if exists "admin reads all reviews" on public.reviews;
+create policy "admin reads all reviews" on public.reviews
+    for select to authenticated using ((select public.is_admin()));
+revoke select on public.reviews from anon;
+grant select (id, created_at, product_id, name, rating, text, status, verified) on public.reviews to anon;

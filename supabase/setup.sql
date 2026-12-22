@@ -529,7 +529,11 @@ grant update, delete on public.reviews to authenticated;
 
 drop policy if exists "visitors read approved reviews" on public.reviews;
 create policy "visitors read approved reviews" on public.reviews
-    for select to anon, authenticated using (status = 'approved' or (select public.is_admin()));
+    for select to anon using (status = 'approved');
+-- الزائر ما يقدر ينفّذ is_admin، لذلك قراءة المدير في سياسة مستقلة
+drop policy if exists "admin reads all reviews" on public.reviews;
+create policy "admin reads all reviews" on public.reviews
+    for select to authenticated using ((select public.is_admin()));
 drop policy if exists "visitors send reviews for approval" on public.reviews;
 create policy "visitors send reviews for approval" on public.reviews
     for insert to anon, authenticated with check (status = 'pending');
