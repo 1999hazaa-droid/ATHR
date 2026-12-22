@@ -828,8 +828,14 @@
         return p ? V.img(p) : "";
     };
 
+    // أقسام مخفية من التنقل (الأيقونات، الفلاتر، القائمة، الفوتر). منتجاتها تبقى في «أطقم وهدايا» و«الكل».
+    // لإرجاع «باقات الهدايا»: فرّغ القائمة.
+    V.HIDDEN_CATS = ["gift-bundles"];
+    V.isHiddenCat = (c) => Boolean(c) && V.HIDDEN_CATS.includes(c.slug);
+    V.navCats = (v) => v.categories.filter((c) => v.counts.get(c.id) && !V.isHiddenCat(c));
+
     V.tiles = function (v, current) {
-        const cats = v.categories.filter((c) => v.counts.get(c.id));
+        const cats = V.navCats(v);
         if (!cats.length) return "";
         return `<nav class="tiles wrap" aria-label="${esc(t("الأقسام"))}">
             ${cats.map((c) => {
@@ -1064,7 +1070,7 @@
 
     // كل المنتجات في الرئيسية: فلترة سريعة بالقسم + «عرض المزيد»
     V.catalogHome = function (v, { sort = "default", cat = "", shown = 0 } = {}) {
-        const cats = v.categories.filter((c) => v.counts.get(c.id));
+        const cats = V.navCats(v);
         const current = cat && cats.find((c) => c.id === cat) ? cat : "";
         // بدون تصفية: نعرض بقية المنتجات فقط (ما ظهر في الهدايا والأكثر مبيعاً ووصل حديثاً لا يتكرر)
         const used = current ? null : V.homeLayout(v).used;
@@ -1165,7 +1171,7 @@
 
     // روابط داخلية لبقية الأقسام (تساعد الزائر ومحركات البحث على الوصول لكل قسم)
     V.moreCategories = function (v, cat) {
-        const others = (v.categories || []).filter((c) => c.id !== cat.id && c.slug && v.products.some((p) => p.category_id === c.id && p.is_visible !== false));
+        const others = (v.categories || []).filter((c) => c.id !== cat.id && c.slug && !V.isHiddenCat(c) && v.products.some((p) => p.category_id === c.id && p.is_visible !== false));
         if (!others.length) return "";
         return `<section class="cat-more section" aria-labelledby="catMoreT"><div class="wrap">
             <h2 id="catMoreT">${esc(t("تصفّح أقسام أخرى في {name}", { name: ATHR.storeName(v.cfg) || "" }))}</h2>
@@ -1350,7 +1356,7 @@
     };
 
     V.filterSheet = function (v, f, count) {
-        const cats = v.categories.filter((c) => v.counts.get(c.id));
+        const cats = V.navCats(v);
         const chk = (name, val, label, on, extra = "") => `<label class="chip fopt${on ? " on" : ""}"><input type="${name === "cat" ? "checkbox" : "checkbox"}" name="${name}" value="${esc(val)}"${on ? " checked" : ""} hidden>${esc(label)}${extra}</label>`;
         return `<div class="sheet-head"><h2>${esc(t("تصفية المنتجات"))}</h2><button class="close" type="button" data-close-sheet aria-label="${esc(t("إغلاق"))}">×</button></div>
             <form class="fsheet" id="fsheet" onsubmit="return false">
@@ -1380,7 +1386,7 @@
         const best = V.bestSellers(v);
         const dym = has && !res.total ? V.didYouMean(v, q) : "";
         const empty = browsing && !list.length;
-        const cats = v.categories.filter((c) => v.counts.get(c.id));
+        const cats = V.navCats(v);
         const noSales = res.mode === "best" && !v.sold.size;
         return `<section class="catalog section" id="catalog">
             <div class="wrap">
@@ -1424,7 +1430,7 @@
         const found = V.searchScored(v, q);
         const items = found.list.slice(0, 6);
         const words = term.split(" ").filter(Boolean);
-        const cats = v.categories.filter((c) => v.counts.get(c.id)).filter((c) => { const nm = ATHR.normName(`${c.name} ${c.name_en || ""}`); return words.every((w) => nm.includes(w) || nm.includes(stripAl(w))); }).slice(0, 3);
+        const cats = V.navCats(v).filter((c) => { const nm = ATHR.normName(`${c.name} ${c.name_en || ""}`); return words.every((w) => nm.includes(w) || nm.includes(stripAl(w))); }).slice(0, 3);
         const url = (qq) => `${ATHR.url.page("search", `q=${encodeURIComponent(qq)}`)}`;
         if (!items.length && !cats.length) {
             const dym = V.didYouMean(v, q);
@@ -1436,7 +1442,7 @@
             const sale = !out && Number(p.old_price) > Number(p.price);
             return `<a class="sg-row" role="option" href="${ATHR.url.product(p)}" data-sg>
                 <span class="sg-img">${src ? `<img src="${esc(src)}" alt="" width="44" height="44" loading="lazy" decoding="async">` : ""}</span>
-                <span class="sg-txt"><b>${esc(V.pname(p))}</b><small>${esc(L(V.catOf(v, p) || {}, "name") || "")}</small></span>
+                <span class="sg-txt"><b>${esc(V.pname(p))}</b><small>${esc(V.isHiddenCat(V.catOf(v, p)) ? "" : L(V.catOf(v, p) || {}, "name") || "")}</small></span>
                 <span class="sg-price">${out ? `<em class="sg-out">${esc(t("غير متوفر"))}</em>` : `<b>${local(v, p.price)}</b>${sale ? `<s>${local(v, p.old_price)}</s>` : ""}`}</span>
             </a>`;
         };
@@ -1689,7 +1695,7 @@
         const desc = V.description(v, p);
         const related = cfg.sales.related_show ? V.relatedFor(v, [p.id], Number(cfg.sales.related_count) || 4) : [];
         const crumbs = [{ name: t("الرئيسية"), href: ATHR.url.home() }];
-        if (cat) crumbs.push({ name: V.cname(cat), href: ATHR.url.category(cat) });
+        if (cat && !V.isHiddenCat(cat)) crumbs.push({ name: V.cname(cat), href: ATHR.url.category(cat) });
         crumbs.push({ name: V.pname(p) });
         return `${V.crumbs(crumbs)}
             <div class="wrap">
@@ -1842,7 +1848,7 @@
     V.footer = function (v) {
         const cfg = v.cfg;
         const wa = ATHR.isValidWhatsapp(cfg.order.whatsapp);
-        const cats = v.categories.filter((c) => v.counts.get(c.id));
+        const cats = V.navCats(v);
         const about = ct(v, "texts.about");
         const enabled = ATHR.countries(cfg).filter((c) => c.enabled);
         const gulf = enabled.some((c) => c.code !== ATHR.BASE_COUNTRY);

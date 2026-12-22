@@ -3321,7 +3321,7 @@
     function openMenu() {
         const cfg = C();
         const vv = v();
-        const cats = vv.categories.filter((c) => vv.counts.get(c.id));
+        const cats = V.navCats(vv);
         const wa = ATHR.isValidWhatsapp(cfg.order.whatsapp);
         const multi = ATHR.countries(cfg).filter((c) => c.enabled).length > 1;
         const cur = CC();
