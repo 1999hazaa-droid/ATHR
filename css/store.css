@@ -3574,3 +3574,16 @@ html.tpl-roa .cart-btn .cart-count { top: 2px; inset-inline-end: -3px; min-width
     html.tpl-roa .search { width: 68px; }
 }
 @media (max-width: 339px) { html.tpl-roa .cur-btn { font-size: 9px; } }
+
+/* ===== 2026-12-22 (ب): ترتيب الرأس والإعلان الرئيسي ===== */
+html.tpl-roa #ad { margin-top: 10px; }
+@media (max-width: 759px) {
+    html.tpl-roa .top-row, html.tpl-roa .top-row.no-search { gap: 6px; }
+    html.tpl-roa .cur-btn { margin-inline-start: 0; }
+}
+@media (max-width: 379px) { html.tpl-roa .top-row, html.tpl-roa .top-row.no-search { gap: 3px; } }
+@media (min-width: 760px) { html.tpl-roa .search { height: 40px; } }
+@media (min-width: 1000px) {
+    html.tpl-roa #ad.ad-multi .ad-track { --ad-w: min(920px, 100cqw + 2 * var(--ad-out) - 52px); }
+    html.tpl-roa #ad .ad-slide > .ad-media, html.tpl-roa #ad .ad-slide > .ad-text, html.tpl-roa #ad:not(.ad-multi) .ad-media, html.tpl-roa #ad:not(.ad-multi) .ad-text { width: min(100%, 920px); }
+}
