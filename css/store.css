@@ -3465,21 +3465,24 @@ html.tpl-roa[data-mode="light"] :is(#best, #sets).boxed .set-imgs, html.tpl-roa[
 
 /* =====================================================
    الرئيسية: «وصل حديثاً» و«المزيد من منتجاتنا» — بطاقات أصغر موحّدة
-   نفس العرض للقسمين: جوال 2 · آيباد 4–5 · كمبيوتر 6
+   الشبكة تملأ عرض الشاشة: جوال 2 · آيباد 4–5 · كمبيوتر 6
 ===================================================== */
-:is(#new, #catalog) { --hc: min(152px, calc((100% - 8px) / 2)); --hg: 8px; }
+:is(#new, #catalog) { --hc: calc((100% - 8px) / 2); --hg: 8px; }
+/* «وصل حديثاً» على الجوال: أصغر بشعرة حتى يبان طرف البطاقة التالية (التمرير) */
+#new { --hc: calc((100% - 30px) / 2); }
 #new .rail { grid-auto-columns: var(--hc); gap: var(--hg); align-items: stretch; }
-#catalog .grid { grid-template-columns: repeat(2, var(--hc)); justify-content: center; gap: var(--hg); }
+#catalog .grid { grid-template-columns: repeat(2, var(--hc)); gap: var(--hg); }
 @media (min-width: 640px) {
     :is(#new, #catalog) { --hc: calc((100% - 30px) / 4); --hg: 10px; }
+    #new { --hc: calc((100% - 30px) / 4); }
     #catalog .grid { grid-template-columns: repeat(4, var(--hc)); }
 }
 @media (min-width: 800px) {
-    :is(#new, #catalog) { --hc: calc((100% - 40px) / 5); }
+    :is(#new, #catalog), #new { --hc: calc((100% - 40px) / 5); }
     #catalog .grid { grid-template-columns: repeat(5, var(--hc)); }
 }
 @media (min-width: 1100px) {
-    :is(#new, #catalog) { --hc: calc((100% - 50px) / 6); }
+    :is(#new, #catalog), #new { --hc: calc((100% - 50px) / 6); }
     #catalog .grid { grid-template-columns: repeat(6, var(--hc)); }
 }
 :is(#new, #catalog) .card { border-radius: 14px; }
@@ -3508,4 +3511,10 @@ html.tpl-roa[data-mode="light"] :is(#best, #sets).boxed .set-imgs, html.tpl-roa[
 :is(#new, #catalog) .card-name + .price { margin-top: 24px; }
 :is(#new, #catalog) .card-img { flex: none; width: 100%; }
 @media (max-width: 359px) { :is(#new, #catalog) .price { min-height: 44px; align-content: flex-start; } }
-@media (max-width: 639px) { :is(#new, #catalog) .card-name { font-size: 12px; } }
+@media (max-width: 639px) { :is(#new, #catalog) .card-name { font-size: 13px; } }
+
+/* الجوال: هامش جانبي صغير موحّد (10px) لكل أقسام وشبكات المنتجات، ومسافة صغيرة بين البطاقات */
+@media (max-width: 639px) {
+    :is(#best, #sets, #new, #catalog), .wrap:has(.grid), .wrap:has(#gridBox) { --gutter: 10px; }
+    .grid { gap: 8px; }
+}
