@@ -3659,3 +3659,14 @@ html.tpl-roa.tpl-roa .cur-btn #curFlag { font-size: 14px; }
 @media (max-width: 339px) { html.tpl-roa.tpl-roa .cur-btn { font-size: 8.5px; padding: 0 4px; } }
 /* أيقونة البحث يسار خانة تغيير العملة */
 html.tpl-roa.tpl-roa .top-row, html.tpl-roa.tpl-roa .top-row.no-search { grid-template-areas: "menu brand . cur search cart"; }
+/* أيقونتا البحث والسلة بنفس ارتفاع خانة العملة، مع مساحة ضغط أوسع */
+html.tpl-roa.tpl-roa .search:not(.open), html.tpl-roa.tpl-roa .top-row .cart-btn { width: 32px; height: 32px; min-height: 0; }
+html.tpl-roa.tpl-roa .search:not(.open) svg { width: 16px; height: 16px; }
+html.tpl-roa.tpl-roa .top-row .cart-btn svg { width: 18px; height: 18px; }
+html.tpl-roa.tpl-roa .search:not(.open) input { inset: -6px -3px; width: calc(100% + 6px); height: calc(100% + 12px); }
+html.tpl-roa.tpl-roa .top-row .cart-btn::after { content: ""; position: absolute; inset: -6px -3px; }
+@media (min-width: 760px) {
+  html.tpl-roa.tpl-roa .search:not(.open), html.tpl-roa.tpl-roa .top-row .cart-btn { width: 36px; height: 36px; }
+  html.tpl-roa.tpl-roa .search:not(.open) svg { width: 18px; height: 18px; }
+  html.tpl-roa.tpl-roa .top-row .cart-btn svg { width: 20px; height: 20px; }
+}
