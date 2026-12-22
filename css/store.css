@@ -3391,3 +3391,51 @@ html.lb-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .cart-float.snapping { transition: none; } }
 .cart-float.moved { transform-origin: top left; }
 .cart-float.moved.at-r { transform-origin: top right; }
+
+/* =====================================================
+   الرئيسية: «الأكثر مبيعاً» و«أطقم وهدايا» — بطاقات صغيرة مربعة موحّدة
+===================================================== */
+:is(#best, #sets).boxed .rail { grid-auto-columns: 142px; gap: 8px; align-items: stretch; }
+:is(#best, #sets).boxed.open .rail { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); overflow: visible; scroll-snap-type: none; }
+button.rail-all { border: 0; background: none; padding: 6px 2px; font: inherit; font-size: 13px; cursor: pointer; }
+:is(#best, #sets).boxed .card, :is(#best, #sets).boxed .set-card { display: flex; flex-direction: column; min-width: 0; position: relative; background: var(--surface); border: 0; box-shadow: none; border-radius: 14px; overflow: hidden; }
+:is(#best, #sets).boxed .card-img, :is(#best, #sets).boxed .set-imgs { display: block; position: relative; width: 100%; aspect-ratio: 1 / 1; flex: none; border-radius: 0; background: var(--img-bg); }
+html.tpl-roa[data-mode="light"] :is(#best, #sets).boxed .set-imgs, html.tpl-roa[data-mode="light"] :is(#best, #sets).boxed .card-img { background: var(--roa-sabbia); }
+:is(#best, #sets).boxed .card-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+/* صور الطقم: كل قطعة كاملة في مربع صغير، بدون قص */
+:is(#best, #sets).boxed .set-imgs span { position: absolute; width: 46%; height: 57.5%; aspect-ratio: auto; top: 4%; right: 3%; border-radius: 10px; overflow: hidden; }
+:is(#best, #sets).boxed .set-imgs span ~ span { top: auto; right: auto; bottom: 4%; left: 3%; }
+:is(#best, #sets).boxed .set-imgs img { width: 100%; height: 100%; object-fit: contain; }
+:is(#best, #sets).boxed .set-imgs i { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 20px; height: 20px; margin: 0; font-size: 13px; line-height: 1; box-shadow: 0 0 0 2px var(--surface); }
+:is(#best, #sets).boxed .set-imgs.n3 span { width: 48%; height: 48%; top: 1.5%; right: 1.5%; box-shadow: none; }
+:is(#best, #sets).boxed .set-imgs.n3 span:nth-of-type(2) { top: 1.5%; bottom: auto; right: auto; left: 1.5%; }
+:is(#best, #sets).boxed .set-imgs.n3 span:nth-of-type(3) { top: auto; bottom: 1.5%; left: 26%; }
+:is(#best, #sets).boxed .set-imgs.n3 i { display: none; }
+:is(#best, #sets).boxed .set-imgs.n1 span { inset: 0; width: 100%; height: 100%; border-radius: 0; }
+:is(#best, #sets).boxed .card-body, :is(#best, #sets).boxed .set-body { flex: 1; display: flex; flex-direction: column; justify-items: stretch; text-align: start; gap: 2px; padding: 6px 8px 5px; }
+:is(#best, #sets).boxed .card-name, :is(#best, #sets).boxed .set-name { font-size: 12px; font-weight: 600; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.8em; font-family: var(--font-body); }
+:is(#best, #sets).boxed .price { justify-content: flex-start; gap: 0 6px; }
+:is(#best, #sets).boxed .price b { font-size: 13.5px; }
+:is(#best, #sets).boxed .price s { font-size: 11px; }
+:is(#best, #sets).boxed .set-save { font-size: 11px; line-height: 1.4; }
+:is(#best, #sets).boxed .set-ends { font-size: 10.5px; color: var(--muted); }
+:is(#best, #sets).boxed .card-rate, :is(#best, #sets).boxed .card-proof { display: none; }
+:is(#best, #sets).boxed .card-low { font-size: 10.5px; margin: 0; }
+:is(#best, #sets).boxed .swatches { justify-content: flex-start; min-height: 22px; gap: 2px 6px; }
+:is(#best, #sets).boxed .sw { flex-basis: 20px; width: 20px; height: 20px; }
+:is(#best, #sets).boxed .sw .dot { width: 12px; height: 12px; }
+:is(#best, #sets).boxed .sw-name, :is(#best, #sets).boxed .color-tag { display: none; }
+:is(#best, #sets).boxed .card-action { padding: 0 7px 7px; }
+:is(#best, #sets).boxed .set-card > .btn { margin: 0 7px 7px; }
+:is(#best, #sets).boxed .card-action .btn, :is(#best, #sets).boxed .set-card > .btn { min-height: 32px; font-size: 12px; padding: 0 6px; border-radius: var(--r-pill); }
+:is(#best, #sets).boxed .card-action .stepper { height: 32px; min-width: 0; grid-template-columns: 30px 1fr 30px; }
+:is(#best, #sets).boxed .badge { top: 5px; inset-inline-start: 5px; padding: 1px 6px; font-size: 10px; border-radius: 6px; }
+:is(#best, #sets).boxed .card .fav-btn { width: 28px; height: 28px; top: 4px; inset-inline-end: 4px; }
+:is(#best, #sets).boxed .card .fav-btn svg { width: 16px; height: 16px; }
+/* في قسم الأطقم: التوفير مكتوب تحت السعر، وصورة الباقة تحمل نسبة الخصم */
+#sets.boxed .badge.sale { display: none; }
+@media (min-width: 760px) {
+    :is(#best, #sets).boxed .rail { grid-auto-columns: 172px; gap: 10px; }
+    :is(#best, #sets).boxed.open .rail { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+}
+@media (min-width: 1100px) { :is(#best, #sets).boxed:not(.open) .rail-all.few { display: none; } }

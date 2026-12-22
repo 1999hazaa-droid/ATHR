@@ -1026,9 +1026,11 @@
 
     const shownKey = () => (S.route.name === "home" ? `home:${S.homeCat}` : S.route.name === "search" ? `search:${location.search}` : `${S.route.name}:${S.route.slug || ""}`);
 
+    let openRails = []; // الأقسام المفتوحة بـ«عرض الكل»
+
     function renderHome() {
         const old = new Map([...document.querySelectorAll("#ad video")].filter((x) => x.readyState > 0).map((x) => [x.getAttribute("src"), x]));
-        $("#view").innerHTML = V.home(v(), { sort: S.sort, cat: S.homeCat, shown: S.shown[shownKey()] || 0 });
+        $("#view").innerHTML = V.home(v(), { sort: S.sort, cat: S.homeCat, shown: S.shown[shownKey()] || 0, open: openRails });
         // نفس فيديو الإعلان يكمل بدون ما يرجع يتحمّل من البداية
         document.querySelectorAll("#ad video").forEach((nv) => { const o = old.get(nv.getAttribute("src")); if (o && o !== nv) nv.replaceWith(o); });
         setupAdSlider();
@@ -3874,6 +3876,15 @@
                     card.replaceWith(tmp.firstElementChild);
                 }
             });
+            return;
+        }
+        if (d.railAll) {
+            const section = el.closest(".section");
+            const open = section.classList.toggle("open");
+            openRails = openRails.filter((x) => x !== d.railAll).concat(open ? [d.railAll] : []);
+            el.setAttribute("aria-expanded", open);
+            el.textContent = open ? t("عرض أقل") : t("عرض الكل");
+            if (!open) { section.querySelector(".rail").scrollLeft = 0; section.scrollIntoView({ block: "nearest" }); }
             return;
         }
         if (d.addBundle) {

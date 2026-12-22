@@ -381,7 +381,7 @@
         return `<button class="btn btn-primary" type="button" data-add="${esc(p.id)}">${esc(ct(v, "texts.add_to_cart"))}</button>`;
     };
 
-    V.card = function (v, p, { eager = false, high = false, search = false } = {}) {
+    V.card = function (v, p, { eager = false, high = false, search = false, save = false } = {}) {
         const out = p.is_available === false;
         const sale = !out && Number(p.old_price) > Number(p.price);
         const pct = sale ? Math.round((1 - p.price / p.old_price) * 100) : 0;
@@ -405,6 +405,7 @@
                 ${V.cardProof(v, p)}
                 ${V.cardSwatches(v, p)}
                 ${V.priceHTML(v, p)}
+                ${save && sale ? `<span class="set-save">${esc(t("وفّر {amount}", { amount: local(v, Math.round((p.old_price - p.price) * 1000) / 1000) }))}</span>` : ""}
                 ${V.lowStock(v, p) ? `<span class="card-low">🔥 ${esc(t("باقي {n} فقط", { n: V.lowStock(v, p) }))}</span>` : ""}
                 ${search ? `<span class="card-stock ${out ? "no" : "yes"}">${esc(out ? t("غير متوفر حالياً") : t("متوفر"))}</span>` : ""}
             </div>
@@ -426,14 +427,17 @@
         return `<div class="grid${one ? " one" : ""}">${list.map((p, i) => V.card(v, p, { eager: i < eagerCount, high: i < 2, search })).join("")}</div>`;
     };
 
-    V.rail = function (v, { id, title, link, items, cards }) {
+    // compact: قسم ببطاقات صغيرة مربعة، و«عرض الكل» يفتحه شبكة في مكانه (open)
+    V.rail = function (v, { id, title, link, items, cards, compact = false, open = false }) {
         const inner = cards || (items || []).map((p) => V.card(v, p)).join("");
         if (!inner) return "";
-        return `<section class="section" id="${id}" aria-labelledby="${id}-t">
+        const count = compact ? (inner.match(/<article /g) || []).length : 0;
+        const all = count > 2 ? `<button class="more rail-all${count <= 6 ? " few" : ""}" type="button" data-rail-all="${id}" aria-expanded="${open}">${esc(open ? t("عرض أقل") : t("عرض الكل"))}</button>` : "";
+        return `<section class="section${compact ? " boxed" : ""}${open ? " open" : ""}" id="${id}" aria-labelledby="${id}-t">
             <div class="wrap">
                 <div class="section-head">
                     <h2 id="${id}-t">${esc(title)}</h2>
-                    ${link ? `<a class="more" href="${link.href}">${esc(link.text)}</a>` : ""}
+                    ${link ? `<a class="more" href="${link.href}">${esc(link.text)}</a>` : ""}${all}
                 </div>
                 <div class="rail">${inner}</div>
             </div>
@@ -469,7 +473,7 @@
             <div class="set-body">
                 <b class="set-name">${esc(V.pname(a))} + ${esc(V.pname(other))}</b>
                 <div class="price"><b>${local(v, bundlePrice(a, other, pct))}</b><s>${local(v, full)}</s></div>
-                <span class="set-save">${esc(t("{name} بخصم {pct}%", { name: V.pname(other), pct }))} · ${esc(t("وفّر {amount}", { amount: local(v, Math.round(Number(other.price) * pct * 10) / 1000) }))}</span>
+                <span class="set-save">${esc(t("وفّر {amount}", { amount: local(v, Math.round(Number(other.price) * pct * 10) / 1000) }))}</span>
                 ${b.ends ? `<small class="set-ends">${esc(t("ينتهي العرض {date}", { date: ATHR.muscatParts(b.ends + "T12:00:00+04:00").date }))}</small>` : ""}
             </div>
             <button class="btn btn-primary btn-sm" type="button" data-add-bundle="${esc(b.a)}|${esc(b.b)}">${esc(t("أضف الطقم"))}</button>
@@ -499,7 +503,8 @@
     };
 
     // طقم واحد لكل تصميم (مثلاً: كوب ريال مدريد بلونيه + المحفظة = طقم واحد)
-    V.setCards = function (v, max = 12) {
+    // باقات الهدايا الجاهزة (منتجات) تظهر هنا بعد الباقة المميزة، بنفس المنتج وصفحته وسعره
+    V.setCards = function (v, gifts = [], max = 12) {
         const seen = new Set();
         const out = [];
         V.validBundles(v).forEach((b) => {
@@ -509,7 +514,9 @@
             seen.add(key);
             out.push(b);
         });
-        return V.featuredSetCard(v) + out.slice(0, max).map((b) => V.bundleCard(v, b)).join("");
+        const featured = (v.cfg.sales || {}).featured_set;
+        const ready = gifts.filter((p) => !(featured && featured.enabled && featured.id === p.id));
+        return V.featuredSetCard(v) + ready.map((p) => V.card(v, p, { save: true })).join("") + out.slice(0, max).map((b) => V.bundleCard(v, b)).join("");
     };
 
     // عروض الطقم في صفحة المنتج
@@ -951,8 +958,8 @@
         return href ? `<a class="gift-cta" href="${href}" ${attrs}>${inner}</a>` : `<button class="gift-cta" type="button" ${attrs}>${inner}</button>`;
     };
 
-    // قسم الهدايا في الرئيسية: لوحة الإهداء + مزايا البطاقة الرقمية + باقات الهدايا
-    V.giftBanner = function (v, bundles = []) {
+    // قسم الهدايا في الرئيسية: لوحة الإهداء + مزايا البطاقة الرقمية
+    V.giftBanner = function (v) {
         const s = v.cfg.sales;
         if (!s.gift_enabled || s.gift_banner === false) return "";
         const card = s.gift_card !== false;
@@ -961,16 +968,6 @@
             [V.icon.gift, t("بدون ذكر السعر")],
             [V.icon.gift, t("نوصلها لمن تحب")]
         ].filter(Boolean);
-        const cat = V.giftCategory(v);
-        const rail = bundles.length
-            ? `<div class="wrap gift-bundles">
-                <div class="section-head">
-                    <h2 id="gifts-t">${esc(t("باقات الهدايا الجاهزة"))}</h2>
-                    ${cat ? `<a class="more" href="${ATHR.url.category(cat)}">${esc(t("عرض الكل"))}</a>` : ""}
-                </div>
-                <div class="rail">${bundles.map((p) => V.card(v, p)).join("")}</div>
-            </div>`
-            : "";
         return `<section class="gift-hub" id="gifts" aria-label="${esc(t("أرسل هدية"))}">
             <div class="wrap gift-promo">
                 <a class="gp" href="${ATHR.url.page("checkout", "gift=1")}" data-gift-start>
@@ -980,7 +977,6 @@
                     <span class="gp-go">${esc(ct(v, "gift.banner_button") || t("ابدأ"))}${V.icon.side}</span>
                 </a>
             </div>
-            ${rail}
         </section>`;
     };
 
@@ -1116,18 +1112,18 @@
         return `<section class="offers-strip wrap" id="offers" aria-label="${esc(t("العروض الحالية"))}"><h2>${esc(t("العروض الحالية"))}</h2><ul>${items.join("")}</ul></section>`;
     };
 
-    V.home = function (v, { sort = "default", cat = "", shown = 0 } = {}) {
+    V.home = function (v, { sort = "default", cat = "", shown = 0, open = [] } = {}) {
         const lay = V.homeLayout(v);
-        const sets = V.setCards(v);
+        const sets = V.setCards(v, lay.gifts);
         const about = ct(v, "texts.about");
         const intro = about ? `<p class="intro">${esc(fill(v, about))}</p>` : "";
         return `${V.ad(v)}
             ${V.hero(v)}
             ${V.tiles(v)}
-            ${V.giftBanner(v, lay.gifts)}
-            ${lay.best.length ? V.rail(v, { id: "best", title: V.bestTitle(v), items: lay.best }) : ""}
+            ${V.giftBanner(v)}
+            ${lay.best.length ? V.rail(v, { id: "best", title: V.bestTitle(v), items: lay.best, compact: true, open: open.includes("best") }) : ""}
             <!-- قسم «العروض الحالية» محذوف من الرئيسية بطلب المالك (الدالة V.offersStrip باقية) -->
-            ${sets ? V.rail(v, { id: "sets", title: ct(v, "sales.sets_title") || t("أطقم بسعر أقل"), cards: sets }) : ""}
+            ${sets ? V.rail(v, { id: "sets", title: ct(v, "sales.sets_title") || t("أطقم بسعر أقل"), cards: sets, compact: true, open: open.includes("sets") }) : ""}
             ${lay.fresh.length ? V.rail(v, { id: "new", title: ct(v, "sales.new_title") || t("وصل حديثاً"), items: lay.fresh }) : ""}
             <section class="catalog section" id="catalog" aria-labelledby="catalog-t">
                 <div class="wrap" id="catalogInner">${V.catalogHome(v, { sort, cat, shown })}</div>
