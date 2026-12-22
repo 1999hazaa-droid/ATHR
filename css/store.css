@@ -3587,3 +3587,73 @@ html.tpl-roa #ad { margin-top: 10px; }
     html.tpl-roa #ad.ad-multi .ad-track { --ad-w: min(920px, 100cqw + 2 * var(--ad-out) - 52px); }
     html.tpl-roa #ad .ad-slide > .ad-media, html.tpl-roa #ad .ad-slide > .ad-text, html.tpl-roa #ad:not(.ad-multi) .ad-media, html.tpl-roa #ad:not(.ad-multi) .ad-text { width: min(100%, 920px); }
 }
+
+/* ===== رأس المتجر: التصور ٢ مع البحث أيقونة بجانب تغيير العملة ===== */
+html.tpl-roa.tpl-roa .top-row, html.tpl-roa.tpl-roa .top-row.no-search { align-items: center; }
+html.tpl-roa.tpl-roa .top-row:has(.search.open) > :not(.search) { visibility: visible; }
+html.tpl-roa.tpl-roa .search, html.tpl-roa.tpl-roa .search.open { grid-area: search; position: relative; inset: auto; top: auto; transform: none; width: 100%; justify-self: center; max-width: 640px; height: 46px; padding: 0 16px; gap: 10px; z-index: 5; }
+html.tpl-roa.tpl-roa .search svg { width: 20px; height: 20px; stroke-width: 2.1; stroke: var(--head-ink); }
+html.tpl-roa.tpl-roa .search input { font-size: 16px; }
+html.tpl-roa.tpl-roa .search input::placeholder { color: color-mix(in srgb, var(--head-ink) 62%, transparent); opacity: 1; }
+html.tpl-roa.tpl-roa .brand { margin: 0; height: 48px; }
+html.tpl-roa.tpl-roa .brand-logo.wide { height: 40px; }
+html.tpl-roa.tpl-roa .brand-logo.wide img { height: 36px; }
+html.tpl-roa.tpl-roa .top-row .icon-btn { width: 44px; height: 44px; }
+html.tpl-roa.tpl-roa .cart-btn svg { width: 25px; height: 25px; }
+html.tpl-roa.tpl-roa .cur-btn { margin: 0; flex-direction: row; height: 38px; padding: 0 11px; gap: 6px; font-size: 11.5px; border-radius: 999px; }
+html.tpl-roa.tpl-roa .cur-btn #curFlag { font-size: 16px; }
+@media (min-width: 760px) {
+  html.tpl-roa.tpl-roa .brand { height: 58px; }
+  html.tpl-roa.tpl-roa .brand-logo.wide { height: 50px; }
+  html.tpl-roa.tpl-roa .brand-logo.wide img { height: 46px; }
+  html.tpl-roa.tpl-roa .cur-btn { font-size: 13px; padding: 0 16px; height: 42px; }
+}
+html.tpl-roa.tpl-roa .top-row, html.tpl-roa.tpl-roa .top-row.no-search { grid-template-columns: auto auto minmax(0,1fr) auto auto; grid-template-areas: "menu brand . cur cart" "search search search search search"; row-gap: 14px; column-gap: 8px; padding: 14px 0 16px; }
+html.tpl-roa.tpl-roa #menuBtn { grid-area: menu; width: 40px; justify-self: start; }
+html.tpl-roa.tpl-roa .brand { grid-area: brand; }
+html.tpl-roa.tpl-roa .cur-btn { grid-area: cur; background: var(--surface); box-shadow: 0 1px 6px rgba(87,4,24,.08); }
+html.tpl-roa.tpl-roa .cart-btn { grid-area: cart; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 6px rgba(87,4,24,.08); }
+html.tpl-roa.tpl-roa .top-row .cart-btn { width: 40px; height: 40px; }
+html.tpl-roa.tpl-roa .cart-btn svg { width: 22px; height: 22px; }
+html.tpl-roa.tpl-roa .search, html.tpl-roa.tpl-roa .search.open { height: 48px; border-radius: 16px; background: var(--surface); box-shadow: 0 4px 16px rgba(87,4,24,.09); }
+@media (min-width: 760px) { html.tpl-roa.tpl-roa .top-row .cart-btn { width: 44px; height: 44px; } html.tpl-roa.tpl-roa .top-row, html.tpl-roa.tpl-roa .top-row.no-search { column-gap: 14px; } }
+@media (max-width: 359px) {
+  html.tpl-roa.tpl-roa .brand-logo.wide { height: 30px; }
+  html.tpl-roa.tpl-roa .brand-logo.wide img { height: 24px; }
+  html.tpl-roa.tpl-roa .cur-btn { font-size: 9px; padding: 0 5px; gap: 3px; }
+  html.tpl-roa.tpl-roa .top-row .icon-btn { width: 36px; }
+  html.tpl-roa.tpl-roa .top-row, html.tpl-roa.tpl-roa .top-row.no-search { column-gap: 2px; }
+}
+/* البحث: أيقونة فقط، وتنفتح خانة كاملة فوق السطر عند الضغط */
+html.tpl-roa.tpl-roa .top-row, html.tpl-roa.tpl-roa .top-row.no-search { position: relative; grid-template-columns: auto auto minmax(0,1fr) auto auto auto; grid-template-areas: "menu brand . search cur cart"; }
+html.tpl-roa.tpl-roa .search { grid-area: search; position: relative; width: 40px; max-width: none; height: 40px; padding: 0; gap: 0; justify-content: center; justify-self: end; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 6px rgba(87,4,24,.08); }
+html.tpl-roa.tpl-roa .search svg { width: 20px; height: 20px; flex: none; }
+html.tpl-roa.tpl-roa .search:not(.open) input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+html.tpl-roa.tpl-roa .search.open { position: absolute; grid-area: auto; inset-inline: 0; top: 50%; transform: translateY(-50%); width: auto; height: 46px; padding: 0 16px; gap: 10px; justify-content: flex-start; border-radius: 16px; z-index: 75; box-shadow: 0 4px 16px rgba(87,4,24,.14); }
+html.tpl-roa.tpl-roa .top-row:has(.search.open) > :not(.search) { visibility: hidden; }
+html.tpl-roa.tpl-roa .search[hidden] { display: none; }
+@media (min-width: 760px) { html.tpl-roa.tpl-roa .search:not(.open) { width: 44px; height: 44px; } }
+@media (max-width: 759px) {
+  html.tpl-roa.tpl-roa .brand-logo.wide { height: 36px; }
+  html.tpl-roa.tpl-roa .brand-logo.wide img { height: 31px; }
+  html.tpl-roa.tpl-roa .top-row, html.tpl-roa.tpl-roa .top-row.no-search { column-gap: 7px; }
+}
+@media (max-width: 379px) {
+  html.tpl-roa.tpl-roa .top-row, html.tpl-roa.tpl-roa .top-row.no-search { column-gap: 3px; }
+  html.tpl-roa.tpl-roa .top-row .icon-btn { width: 34px; }
+  html.tpl-roa.tpl-roa .brand-logo.wide { height: 30px; }
+  html.tpl-roa.tpl-roa .brand-logo.wide img { height: 24px; }
+  html.tpl-roa.tpl-roa .cur-btn { font-size: 10px; padding: 0 6px; gap: 3px; }
+  html.tpl-roa.tpl-roa .search:not(.open) { width: 34px; height: 36px; }
+  html.tpl-roa.tpl-roa .top-row .cart-btn { width: 34px; height: 36px; }
+}
+@media (max-width: 339px) {
+  html.tpl-roa.tpl-roa .cur-btn { font-size: 8.5px; padding: 0 4px; }
+  html.tpl-roa.tpl-roa .brand-logo.wide img { height: 20px; }
+}
+/* خانة تغيير العملة أصغر */
+html.tpl-roa.tpl-roa .cur-btn { height: 32px; padding: 0 8px; gap: 4px; font-size: 10.5px; }
+html.tpl-roa.tpl-roa .cur-btn #curFlag { font-size: 14px; }
+@media (min-width: 760px) { html.tpl-roa.tpl-roa .cur-btn { height: 36px; padding: 0 11px; gap: 6px; font-size: 12px; } html.tpl-roa.tpl-roa .cur-btn #curFlag { font-size: 15px; } }
+@media (max-width: 379px) { html.tpl-roa.tpl-roa .cur-btn { font-size: 9.5px; padding: 0 5px; gap: 3px; } }
+@media (max-width: 339px) { html.tpl-roa.tpl-roa .cur-btn { font-size: 8.5px; padding: 0 4px; } }
