@@ -3360,6 +3360,29 @@ html.lb-open { overflow: hidden; }
     .ad-multi .ad-slide > .ad-media, .ad-multi .ad-slide > .ad-text { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .ad-multi[data-peek] .ad-slide { transition: none; } }
+/* إعلانات أكبر (~12%) بنفس النسبة، ومؤشرات متناسقة معها */
+@media (max-width: 759px) {
+    .ad { margin-top: 6px; }
+    .ad-multi .ad-track { gap: 1.5vw; padding-inline: 6vw; scroll-padding-inline: 6vw; }
+    .ad-multi .ad-slide { flex: 0 0 88vw; }
+    .ad-dots { margin-top: 2px; }
+    .ad-dots button { min-width: 17px; height: 18px; }
+    .ad-dots button::before { width: 6px; height: 6px; }
+    .ad-dots button[aria-current="true"]::before { width: 17px; }
+}
+@media (min-width: 760px) {
+    .ad { margin-top: 10px; }
+    .ad-multi .ad-track { gap: 10px; --ad-w: min(1000px, 100cqw + 2 * var(--ad-out) - 52px); }
+    .ad-multi[data-peek] .ad-slide:not(.is-on) { transform: scale(.98); }
+    .ad-slide > .ad-media, .ad-slide > .ad-text, .ad:not(.ad-multi) .ad-media, .ad:not(.ad-multi) .ad-text { width: min(100%, 1000px); }
+    .ad-dots { margin-top: 6px; }
+    .ad-dots button { min-width: 25px; height: 24px; }
+    .ad-dots button::before { width: 8px; height: 8px; }
+    .ad-dots button[aria-current="true"]::before { width: 23px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .ad-multi[data-peek] .ad-slide { transition: transform .7s cubic-bezier(.22, .8, .24, 1), opacity .7s ease; }
+}
 /* الشطب على اللون غير المتاح: داخل دائرة اللون نفسها (كان يتأثر بمنطقة اللمس الموسّعة) */
 .sw[data-out]::after { inset: 50% auto auto 50%; width: 22px; height: 2px; margin: -1px 0 0 -11px; transform: rotate(-45deg); pointer-events: none; }
 

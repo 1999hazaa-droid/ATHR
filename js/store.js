@@ -702,7 +702,8 @@
         const totals = computeCart();
         const freeMin = Number(cfg.order.free_min) || 0;
         const routeName = S.route.name;
-        if (cfg.sales.free_bar_show && totals.freeEligible && freeMin > 0 && !["done", "checkout", "gift"].includes(routeName)) {
+        // الصفحة الرئيسية بدون الشريط: الإعلان يبدأ مباشرة تحت رأس المتجر
+        if (cfg.sales.free_bar_show && totals.freeEligible && freeMin > 0 && !["home", "done", "checkout", "gift"].includes(routeName)) {
             let text;
             let pct = 0;
             let done = false;

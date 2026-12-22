@@ -516,7 +516,7 @@ async function main() {
         if (cfg.texts.announce_show && cfg.texts.announce_text) parts.push(`<div class="bar bar-announce">${esc(fill(cfg.texts.announce_text))}</div>`);
         const freeMin = Number(cfg.order.free_min) || 0;
         const eligible = Boolean(cfg.order.free_enabled) && freeMin > 0 && ATHR.freeAppliesTo(cfg, ATHR.BASE_COUNTRY);
-        if (cfg.sales.free_bar_show && eligible && !["done", "checkout", "gift"].includes(route)) {
+        if (cfg.sales.free_bar_show && eligible && !["home", "done", "checkout", "gift"].includes(route)) {
             parts.push(`<div class="bar bar-ship"><div>${esc(fill(cfg.sales.free_before))}</div></div>`);
         }
         return parts.join("");
