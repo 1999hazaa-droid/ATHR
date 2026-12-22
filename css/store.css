@@ -3657,3 +3657,5 @@ html.tpl-roa.tpl-roa .cur-btn #curFlag { font-size: 14px; }
 @media (min-width: 760px) { html.tpl-roa.tpl-roa .cur-btn { height: 36px; padding: 0 11px; gap: 6px; font-size: 12px; } html.tpl-roa.tpl-roa .cur-btn #curFlag { font-size: 15px; } }
 @media (max-width: 379px) { html.tpl-roa.tpl-roa .cur-btn { font-size: 9.5px; padding: 0 5px; gap: 3px; } }
 @media (max-width: 339px) { html.tpl-roa.tpl-roa .cur-btn { font-size: 8.5px; padding: 0 4px; } }
+/* أيقونة البحث يسار خانة تغيير العملة */
+html.tpl-roa.tpl-roa .top-row, html.tpl-roa.tpl-roa .top-row.no-search { grid-template-areas: "menu brand . cur search cart"; }
