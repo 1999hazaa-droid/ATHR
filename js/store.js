@@ -4270,6 +4270,18 @@
             if (!e.target.closest("#searchBox")) hide();
         });
         sg.addEventListener("click", () => { setTimeout(hide, 0); });
+        // خانة البحث المدمجة في الجوال: تتوسّع أثناء الكتابة وترجع بعدها
+        const close = () => box.classList.remove("open");
+        box.addEventListener("click", (e) => { if (!e.target.closest("button, a, #suggest")) input.focus(); });
+        input.addEventListener("focus", () => box.classList.add("open"));
+        box.addEventListener("focusout", (e) => {
+            if (e.relatedTarget && !box.contains(e.relatedTarget)) close();
+            else setTimeout(() => { if (!box.contains(document.activeElement) && sg.hidden) close(); }, 200);
+        });
+        input.addEventListener("keydown", (e) => { if (e.key === "Escape") { close(); input.blur(); } });
+        box.addEventListener("submit", close);
+        document.addEventListener("click", (e) => { if (!e.target.closest("#searchBox")) close(); });
+        S.hideSg = () => { hide(); if (document.activeElement !== input) close(); };
     })();
 
     // =====================================================
