@@ -385,6 +385,7 @@ ATHR.escape = (value) => String(value ?? "")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
     .replace(/'/g, "&#039;");
 
 ATHR.uid = (prefix = "") => prefix + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3);

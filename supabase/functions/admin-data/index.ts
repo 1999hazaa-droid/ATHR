@@ -4,7 +4,7 @@
 // - كل حفظ يحمل رقم نسخة (rev) حتى ما يمسح جهاز تعديلات جهاز ثاني
 
 const cors = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://roa-om.com",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };

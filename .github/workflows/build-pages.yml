@@ -44,7 +44,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: تثبيت أداة تصغير الصور
         run: npm install --prefix tools --no-audit --no-fund --no-package-lock

@@ -256,6 +256,15 @@
         open(A.view || "admin");
     }
 
+    const LOCK_KEY = "athr_login_lock";
+    function loginLock() {
+        try { return JSON.parse(localStorage.getItem(LOCK_KEY) || "{}") || {}; } catch { return A.loginLockMem || {}; }
+    }
+    function setLoginLock(value) {
+        A.loginLockMem = value;
+        try { localStorage.setItem(LOCK_KEY, JSON.stringify(value)); } catch { /* التخزين غير متاح */ }
+    }
+
     async function doLogin() {
         const email = $("#loginEmail").value.trim();
         const password = $("#loginPass").value;
@@ -265,10 +274,11 @@
             err.textContent = "اكتب البريد الإلكتروني وكلمة المرور.";
             return;
         }
-        // حماية من التخمين: بعد 5 محاولات خاطئة ننتظر دقيقة (والخادم أيضاً يحدّ المحاولات)
+        // حماية من التخمين: بعد 5 محاولات خاطئة نقفل 15 دقيقة، ويبقى القفل لو أعيد تحميل الصفحة (والخادم أيضاً يحدّ المحاولات)
         const now = Date.now();
-        if (A.loginLockUntil && now < A.loginLockUntil) {
-            err.textContent = `محاولات كثيرة. حاول بعد ${Math.ceil((A.loginLockUntil - now) / 1000)} ثانية.`;
+        const lock = loginLock();
+        if (lock.until && now < lock.until) {
+            err.textContent = `محاولات كثيرة. حاول بعد ${Math.ceil((lock.until - now) / 60000)} دقيقة.`;
             return;
         }
         btn.disabled = true;
@@ -277,12 +287,14 @@
         btn.disabled = false;
         btn.textContent = "دخول";
         if (error) {
-            A.loginFails = (A.loginFails || 0) + 1;
-            if (A.loginFails >= 5) { A.loginLockUntil = Date.now() + 60000; A.loginFails = 0; }
+            const fails = (lock.fails || 0) + 1;
+            setLoginLock(fails >= 5 ? { fails: 0, until: Date.now() + 15 * 60000 } : { fails, until: 0 });
+            // تسجيل المحاولة الفاشلة في سجل الأمان (بدون البريد أو كلمة المرور)
+            sb.rpc("security_login_failed").then(() => {}, () => {});
             err.textContent = /rate|too many/i.test(error.message || "") ? "محاولات كثيرة. انتظر قليلاً ثم حاول." : "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
             return;
         }
-        A.loginFails = 0;
+        setLoginLock({ fails: 0, until: 0 });
         if (await mfaNeeded()) { renderMfaPrompt(); return; }
         if (!(await verifyAdmin(data.user.id))) {
             await sb.auth.signOut();
@@ -5354,7 +5366,7 @@
             <div class="adm-sheet-head"><h2>الحساب</h2><button class="adm-icon" type="button" data-a="close-sheet" aria-label="إغلاق">×</button></div>
             <form class="af-stack" id="passwordForm" novalidate>
                 <h3>تغيير كلمة المرور</h3>
-                <label class="af"><span>كلمة المرور الجديدة</span><input class="ai" id="newPassword" type="password" autocomplete="new-password" dir="ltr"><small>8 أحرف على الأقل، والأفضل خليط من حروف وأرقام.</small></label>
+                <label class="af"><span>كلمة المرور الجديدة</span><input class="ai" id="newPassword" type="password" autocomplete="new-password" dir="ltr"><small>12 خانة على الأقل، حروف إنجليزية وأرقام، ولا تستعملها في أي موقع ثاني.</small></label>
                 <label class="af"><span>تأكيد كلمة المرور</span><input class="ai" id="confirmPassword" type="password" autocomplete="new-password" dir="ltr"></label>
                 <p class="adm-error" id="passwordMsg" role="alert"></p>
                 <button class="ab ab-primary" type="submit" id="savePassword">حفظ كلمة المرور</button>
@@ -5362,11 +5374,31 @@
             <hr>
             <div class="af-stack" id="mfaBox"></div>
             <hr>
+            <div class="af-stack" id="securityLog"></div>
+            <hr>
             <div class="af-stack">
                 <button class="ab ab-ghost" type="button" data-a="open-orders">دفتر الطلبيات</button>
                 <button class="ab ab-ghost danger" type="button" data-a="signout">تسجيل الخروج</button>
             </div>`);
         renderMfaBox();
+        renderSecurityLog();
+    }
+
+    // آخر أحداث الأمان المسجلة في الخادم: محاولات دخول فاشلة، وتجاوز حدود المحاولات
+    async function renderSecurityLog() {
+        const box = $("#securityLog");
+        if (!box) return;
+        const names = { login_failed: "محاولة دخول فاشلة", rate_limit: "محاولات كثيرة أوقفها الخادم", lookup_locked: "قفل بحث برقم جوال بعد محاولات خاطئة" };
+        let list = null;
+        try {
+            const r = await sb.rpc("security_recent");
+            if (r.error) throw r.error;
+            list = r.data || [];
+        } catch { box.innerHTML = `<h3>🛡️ سجل الأمان</h3><p class="adm-muted">تعذّر تحميل السجل.</p>`; return; }
+        const when = (at) => { try { return new Date(at).toLocaleString("ar-OM", { timeZone: "Asia/Muscat", dateStyle: "short", timeStyle: "short" }); } catch { return ""; } };
+        box.innerHTML = `<h3>🛡️ سجل الأمان</h3>${list.length
+            ? list.slice(0, 20).map((e) => `<p class="adm-muted">${esc(when(e.at))} · ${esc(names[e.kind] || e.kind)}${e.ip ? ` · <span dir="ltr">${esc(e.ip)}</span>` : ""}</p>`).join("")
+            : `<p class="adm-muted">لا توجد محاولات مشبوهة مسجلة.</p>`}`;
     }
 
     async function renderMfaBox() {
@@ -5435,7 +5467,7 @@
         const confirmPass = $("#confirmPassword", form).value;
         const msg = $("#passwordMsg", form);
         msg.classList.remove("ok");
-        if (pass.length < 8) { msg.textContent = "كلمة المرور يجب أن تكون 8 أحرف على الأقل."; return; }
+        if (pass.length < 12 || !/[A-Za-z]/.test(pass) || !/\d/.test(pass)) { msg.textContent = "كلمة المرور يجب أن تكون 12 خانة على الأقل، وفيها حروف إنجليزية وأرقام."; return; }
         if (pass !== confirmPass) { msg.textContent = "كلمتا المرور غير متطابقتين."; return; }
         const btn = $("#savePassword", form);
         btn.disabled = true;
