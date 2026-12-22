@@ -3670,3 +3670,5 @@ html.tpl-roa.tpl-roa .top-row .cart-btn::after { content: ""; position: absolute
   html.tpl-roa.tpl-roa .search:not(.open) svg { width: 18px; height: 18px; }
   html.tpl-roa.tpl-roa .top-row .cart-btn svg { width: 20px; height: 20px; }
 }
+/* عدّاد السلة خارج الأيقونة الصغيرة */
+html.tpl-roa.tpl-roa .cart-btn .cart-count { top: -5px; inset-inline-end: -5px; min-width: 15px; height: 15px; line-height: 15px; padding: 0 3px; font-size: 10px; }
