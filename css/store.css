@@ -3716,14 +3716,10 @@ html.tpl-roa :is(.rail, .grid, #_x) .card .fav-btn::after { content: ""; positio
 }
 
 /* =====================================================
-   صور مفرّغة على خلفية بيج موحّدة: البطاقات والأطقم
+   صور الأطقم فقط: قطع مفرّغة على خلفية بيج موحّدة
    (:not(#_a) لرفع الأولوية فوق قواعد الأقسام السابقة)
 ===================================================== */
-.card-img.cut:not(#_a):not(#_b), .set-imgs.cuts:not(#_a):not(#_b) { background: var(--roa-sabbia, #E6D8C2); }
-.card-img.cut:not(#_a):not(#_b) img { position: absolute; right: auto; bottom: auto; top: 16%; left: 11%; width: 78%; height: 72%; object-fit: contain; object-position: center; filter: drop-shadow(0 4px 5px rgba(70, 40, 15, .2)); }
-.card-img.cut-tall:not(#_a):not(#_b) img { top: 7%; height: 86%; }
-.card-img.cut-wallet:not(#_a):not(#_b) img { top: 17%; left: 14%; width: 72%; height: 68%; }
-
+.set-imgs.cuts:not(#_a):not(#_b) { background: var(--roa-sabbia, #E6D8C2); }
 .set-imgs.cuts:not(#_a):not(#_b) i { display: none; }
 .set-imgs.cuts:not(#_a):not(#_b) span { position: absolute; inset: auto; border-radius: 0; box-shadow: none; overflow: visible; background: none; }
 .set-imgs.cuts:not(#_a):not(#_b) img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; filter: drop-shadow(0 4px 4px rgba(70, 40, 15, .2)); }
