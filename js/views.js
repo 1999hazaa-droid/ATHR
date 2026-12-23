@@ -392,9 +392,10 @@
         else if (sale) badge = `<span class="badge sale">${esc(t("خصم {pct}%", { pct }))}</span>`;
         else if (V.isTopSeller(v, p)) badge = `<span class="badge hot">${esc(ATHR.isEn() ? "Best seller" : t("الأكثر مبيعاً"))}</span>`;
         else if (p.is_best_seller) badge = `<span class="badge hot">${esc(ATHR.isEn() ? "Best seller" : ct(v, "sales.best_title") || t("الأكثر طلباً"))}</span>`;
-        const src = V.img(p);
+        const cut = V.cut(p);
+        const src = cut ? cut.src : V.img(p);
         return `<article class="card${out ? " soldout" : ""}" data-card="${esc(p.id)}">
-            <a class="card-img" href="${url}" tabindex="-1" aria-hidden="true">
+            <a class="card-img${cut ? ` cut cut-${cut.kind}` : ""}" href="${url}" tabindex="-1" aria-hidden="true">
                 ${src ? `<img src="${esc(src)}" alt="${esc(V.label(v, p))}" width="400" height="500"${eager ? "" : ' loading="lazy"'}${high ? ' fetchpriority="high"' : ""} decoding="async">` : ""}
                 ${badge}
             </a>
@@ -459,17 +460,38 @@
 
     const bundlePrice = (a, b, pct) => Math.round((Number(a.price) + Number(b.price) * (1 - pct / 100)) * 1000) / 1000;
 
+    // صور مفرّغة (الخلفية فقط محذوفة من صورة المنتج الأصلية) في images/cut باسم بصمة رابط الصورة.
+    // الرقم = العرض ÷ الارتفاع. منتج بلا صورة مفرّغة، أو تغيّرت صورته، يظهر بصورته الأصلية كما هو.
+    V.CUTS = {"2x5javnkg0":1.141,"1l8nbfcnlp0":1.003,"za1xge3mhw":1.127,"1iybsdphdc4":1.08,"t5sfmeikxj":1.135,"xb61rhwu4a":1.079,"28gbozy4u59":1.132,"27e4p0kktvw":1.0,"cetjxpv22q":0.552,"1mroae4nrll":1.0,"1b41mho90k2":0.54,"128hpp8ukyo":1.03,"23l0vhl5wui":0.545,"pq4g9fdcs2":0.977,"1eljifcjw2b":1.13,"1909j5r3h63":1.079,"7hb9e2vzqo":1.151,"jykwzckznn":1.082,"1kpjc21d9pe":1.151,"18krko4ddo1":1.081,"1ke69lhn2e6":1.155,"soi2esjsae":1.076,"1r7e5srbfs8":0.558,"1huz846n9kc":1.064,"1kcpydh3yre":1.066,"1qtac5vyjfl":1.111,"2cy8iomj45b":1.08,"h6js4ol9te":0.995,"1f60a4wx7tt":1.005,"ht6g7rdr50":1.072,"24ek0g0gfim":1.078,"e6z3z9be12":1.093,"19ub7ledq6x":1.08,"lee41rfoe5":1.093,"i6u7vy9goc":1.124,"1zazdgg6aya":1.121,"2f2rv3hq1vg":1.071,"xyjp6fyluv":1.113};
+    V.cut = function (p) {
+        const h = p && p.image_url ? ATHR.hashStr(p.image_url) : "";
+        const r = V.CUTS[h];
+        if (!r) return null;
+        const kind = r < 0.75 ? "tall" : /محفظة|wallet/i.test(`${p.name || ""} ${p.name_en || ""}`) ? "wallet" : "cup";
+        return { src: `${ATHR.base()}images/cut/${h}.webp`, kind };
+    };
+    // صور الطقم داخل مساحة واحدة: عند توفر كل القطع مفرّغة
+    const setImages = function (v, parts, alts) {
+        const cuts = parts.map(V.cut);
+        const ok = cuts.every(Boolean);
+        const order = parts.map((x, i) => i);
+        // القطعة الطويلة (المج الحافظ) هي الرئيسية دائمًا
+        if (ok) order.sort((i, j) => (cuts[j].kind === "tall") - (cuts[i].kind === "tall"));
+        const spans = order.map((i) => {
+            const src = ok ? cuts[i].src : V.img(parts[i]);
+            return `<span>${src ? `<img src="${esc(src)}" alt="${esc(alts ? V.label(v, parts[i]) : "")}" loading="lazy" decoding="async" width="300" height="375">` : ""}</span>`;
+        }).join("<i aria-hidden=\"true\">+</i>");
+        return { spans, cls: ok ? ` cuts${cuts.some((c) => c.kind === "tall") ? " has-tall" : ""}` : "" };
+    };
+
     V.bundleCard = function (v, b) {
         const a = v.byId.get(b.a);
         const other = v.byId.get(b.b);
         const pct = Math.max(1, Math.min(90, Number(b.pct) || 0));
         const full = Number(a.price) + Number(other.price);
+        const imgs = setImages(v, [a, other], true);
         return `<article class="set-card">
-            <a class="set-imgs" href="${ATHR.url.product(a)}" aria-label="${esc(V.label(v, a))}">
-                <span>${V.img(a) ? `<img src="${esc(V.img(a))}" alt="${esc(V.label(v, a))}" loading="lazy" decoding="async" width="300" height="375">` : ""}</span>
-                <i aria-hidden="true">+</i>
-                <span>${V.img(other) ? `<img src="${esc(V.img(other))}" alt="${esc(V.label(v, other))}" loading="lazy" decoding="async" width="300" height="375">` : ""}</span>
-            </a>
+            <a class="set-imgs${imgs.cls}" href="${ATHR.url.product(a)}" aria-label="${esc(V.label(v, a))}">${imgs.spans}</a>
             <div class="set-body">
                 <b class="set-name">${esc(V.pname(a))} + ${esc(V.pname(other))}</b>
                 <div class="price"><b>${local(v, bundlePrice(a, other, pct))}</b><s>${local(v, full)}</s></div>
@@ -490,9 +512,9 @@
         if (!parts.length) return "";
         const old = Number(pkg.old_price) || 0;
         const pct = old > Number(pkg.price) ? Math.round((1 - Number(pkg.price) / old) * 100) : 0;
-        const imgs = parts.map((x) => `<span>${V.img(x) ? `<img src="${esc(V.img(x))}" alt="" loading="lazy" decoding="async" width="300" height="375">` : ""}</span>`).join("<i aria-hidden=\"true\">+</i>");
+        const imgs = setImages(v, parts, false);
         return `<article class="set-card set-feature">
-            <a class="set-imgs n${parts.length}" href="${ATHR.url.product(pkg)}" aria-label="${esc(V.label(v, pkg))}">${imgs}</a>
+            <a class="set-imgs n${parts.length}${imgs.cls}" href="${ATHR.url.product(pkg)}" aria-label="${esc(V.label(v, pkg))}">${imgs.spans}</a>
             <div class="set-body">
                 <b class="set-name">${esc(V.pname(pkg))}</b>
                 <div class="price"><b>${local(v, Number(pkg.price))}</b>${old > Number(pkg.price) ? `<s>${local(v, old)}</s>` : ""}</div>
