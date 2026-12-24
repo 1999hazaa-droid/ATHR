@@ -5890,7 +5890,7 @@
                     </div>
                     <div class="ob-filters">
                         <div class="seg" role="group" aria-label="الحالة">
-                            ${[["all", "الكل"], ["new", "جديد"], ["preparing", "جاري التجهيز"], ["delivered", "تم التسليم"], ["hidden", "مخفي"]].map(([v, l]) => `<button type="button" data-status="${v}" aria-pressed="${A.filter.status === v}">${l}</button>`).join("")}
+                            ${[["all", "الكل"], ["new", "جديد"], ["preparing", "جاري التجهيز"], ["delivered", "تم التسليم"], ["hidden", "مخفي"]].map(([v, l]) => `<button type="button" data-status="${v}" aria-pressed="${A.filter.status === v}"><span class="seg-w">${l}<b class="seg-n"></b></span></button>`).join("")}
                         </div>
                         <select class="ai sm" id="payFilter" aria-label="طريقة الدفع">
                             <option value="all"${A.filter.pay === "all" ? " selected" : ""}>كل طرق الدفع</option>
@@ -9841,8 +9841,8 @@
             <p class="adm-muted">لا تُحسب زياراتك أنت من جهازك المسجّل في اللوحة. الأرقام تقريبية ولا تحفظ أي بيانات شخصية للزوار.</p>`;
     }
 
-    function filteredOrders() {
-        const f = A.filter;
+    function filteredOrders(status = A.filter.status) {
+        const f = { ...A.filter, status };
         const q = f.q.trim().toLowerCase();
         return A.orders.filter((o) => {
             if (f.status === "hidden") { if (!o.hidden) return false; }
@@ -9894,7 +9894,15 @@
     function renderOrdersList() {
         const body = $("#ordersBody");
         if (!body) return;
-        $$(".seg [data-status]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.status === A.filter.status)));
+        // رقم فوق كل حالة: بنفس الفلترة اللي تعرضها الحالة (مع البحث والتاريخ وطريقة الدفع)
+        $$(".seg [data-status]").forEach((b) => {
+            b.setAttribute("aria-pressed", String(b.dataset.status === A.filter.status));
+            const n = b.querySelector(".seg-n");
+            if (!n) return;
+            const count = filteredOrders(b.dataset.status).length;
+            n.textContent = count;
+            n.classList.toggle("is-zero", !count);
+        });
         const list = filteredOrders();
         const sum = (arr) => arr.reduce((s, o) => s + Number(o.total || 0), 0);
         const bank = list.filter((o) => o.payment_type === "bank");

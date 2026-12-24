@@ -1553,3 +1553,21 @@ html.theme-dark .wa .link-mini { color: #F1B7C0; }
     .adm-shell:has(#ordersSearch) .ob-foot { gap: 6px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); }
     .adm-shell:has(#ordersSearch) .ob-foot .ab { min-height: 36px; padding: 4px 8px; font-size: 12.5px; }
 }
+
+/* عدد الطلبات: شارة صغيرة فوق يسار اسم الحالة */
+.ob-filters .seg button[data-status],
+.ob-tools:has(#ordersSearch) .seg button[data-status] { display: flex; align-items: flex-end; justify-content: center; padding: 20px 8px 5px; line-height: 1.3; }
+.seg-w { position: relative; display: inline-block; }
+.seg-n {
+    --c: var(--a-primary);
+    position: absolute; bottom: calc(100% + 1px); left: -9px; direction: ltr;
+    min-width: 17px; height: 17px; box-sizing: border-box; padding: 0 5px; border-radius: 999px;
+    font-size: 10.5px; line-height: 17px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center;
+    background: color-mix(in srgb, var(--c) 14%, var(--a-surface)); color: color-mix(in srgb, var(--c) 82%, var(--a-text));
+}
+[data-status="new"] .seg-n { --c: #C26A00; }
+[data-status="preparing"] .seg-n { --c: #1D64B8; }
+[data-status="delivered"] .seg-n { --c: var(--a-ok); }
+[data-status="hidden"] .seg-n { --c: var(--a-muted); }
+.seg button[aria-pressed="true"] .seg-n { background: var(--c); color: #fff; }
+.seg-n.is-zero { opacity: .45; }
